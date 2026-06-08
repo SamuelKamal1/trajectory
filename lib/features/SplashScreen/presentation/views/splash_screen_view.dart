@@ -6,6 +6,6 @@ class SplashScreenView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SplashLogo();
+    return const Scaffold(body: SplashLogo());
   }
 }
