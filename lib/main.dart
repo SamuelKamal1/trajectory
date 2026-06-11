@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/core/utils/app_router.dart';
-import 'package:trajectory/features/SplashScreen/presentation/views/splash_screen_view.dart';
+import 'package:trajectory/features/OnBoarding/presentation/manager/onboarding_prefs.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await OnboardingPrefs.init();
+
+  final bool seenOnboarding = OnboardingPrefs.hasSeenOnboarding();
+
   runApp(const TrajectoryApp());
 }
 

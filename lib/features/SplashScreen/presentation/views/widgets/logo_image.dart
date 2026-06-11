@@ -10,7 +10,7 @@ class LogoImage extends StatelessWidget {
       height: 70,
       decoration: const BoxDecoration(
         image: DecorationImage(
-          image: AssetImage("assets/images/trajectory_logo.png"),
+          image: AssetImage("assets/images/trajectory_logo.webp"),
           fit: BoxFit.contain,
         ),
         boxShadow: [

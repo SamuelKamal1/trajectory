@@ -1,0 +1,16 @@
+import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
+
+abstract class Styles {
+  static final textStyle26 = TextStyle(
+    fontSize: 26,
+    fontWeight: const FontWeight(900),
+    color: primaryColor,
+  );
+
+  static final textStyle16 = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight(400),
+    color: Colors.grey[600],
+  );
+}
