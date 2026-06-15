@@ -10,6 +10,7 @@ class HomeView extends StatelessWidget {
     return const Scaffold(
       body: HomeBody(),
       bottomNavigationBar: AppNavigationBar(),
+      backgroundColor: Colors.white,
     );
   }
 }
