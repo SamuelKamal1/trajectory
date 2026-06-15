@@ -6,8 +6,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await OnboardingPrefs.init();
 
-  final bool seenOnboarding = OnboardingPrefs.hasSeenOnboarding();
-
   runApp(const TrajectoryApp());
 }
 

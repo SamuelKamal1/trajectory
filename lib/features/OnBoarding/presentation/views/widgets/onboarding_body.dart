@@ -7,7 +7,7 @@ import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboar
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_screen.dart';
 
 class OnBoardingBody extends StatefulWidget {
-  OnBoardingBody({super.key});
+  const OnBoardingBody({super.key});
 
   @override
   State<OnBoardingBody> createState() => _OnBoardingBodyState();
