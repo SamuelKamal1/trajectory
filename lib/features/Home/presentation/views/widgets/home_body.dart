@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/core/widgets/app_navigation_bar.dart';
+import 'package:trajectory/features/Home/presentation/views/widgets/welcome_widget.dart';
 
 class HomeBody extends StatelessWidget {
   const HomeBody({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const Expanded(child: Center(child: Text('Home'))),
-        AppNavigationBar(),
-      ],
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: WelcomeWidget(),
+          ),
+        ],
+      ),
     );
   }
 }
+
+

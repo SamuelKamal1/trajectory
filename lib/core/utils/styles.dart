@@ -13,4 +13,10 @@ abstract class Styles {
     fontWeight: FontWeight(400),
     color: Colors.grey[600],
   );
+
+  static final textStyle12 = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight(400),
+    color: Colors.grey[600],
+  );
 }
