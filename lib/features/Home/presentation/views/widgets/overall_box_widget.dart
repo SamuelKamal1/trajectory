@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/overall_circular_progress_indicator_widget.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/overall_text_widget.dart';
