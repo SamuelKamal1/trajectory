@@ -12,9 +12,6 @@ class LogoText extends StatelessWidget {
         fontWeight: FontWeight.w900,
         fontSize: 24,
         color: Colors.white,
-        shadows: [
-          Shadow(color: Colors.black26, offset: Offset.zero, blurRadius: 4),
-        ],
       ),
     );
   }

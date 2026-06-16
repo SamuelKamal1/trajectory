@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/app_router.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class ActiveGoalsText extends StatelessWidget {
@@ -12,7 +14,9 @@ class ActiveGoalsText extends StatelessWidget {
         Text('Active Goals', style: Styles.textStyle18),
         const Spacer(),
         TextButton(
-          onPressed: () {},
+          onPressed: () {
+            context.go(AppRouter.kGoals);
+          },
           style: TextButton.styleFrom(
             foregroundColor: primaryColor,
             textStyle: Styles.textStyle16,

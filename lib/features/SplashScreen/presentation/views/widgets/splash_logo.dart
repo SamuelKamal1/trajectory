@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/constant.dart';
 import 'package:trajectory/features/SplashScreen/presentation/views/widgets/logo_image.dart';
 import 'package:trajectory/features/SplashScreen/presentation/views/widgets/logo_text.dart';
 
