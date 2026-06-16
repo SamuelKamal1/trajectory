@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class WelcomeWidget extends StatelessWidget {
@@ -6,20 +7,34 @@ class WelcomeWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('Welcome', style: Styles.textStyle26),
+                const SizedBox(width: 10),
+                Text(
+                  'Back',
+                  style: Styles.textStyle26.copyWith(color: Colors.grey[800]),
+                ),
+              ],
+            ),
+            Text('Ready To Make Some Progress?', style: Styles.textStyle12),
+          ],
+        ),
         Row(
           children: [
-            Text('Welcome', style: Styles.textStyle26),
-            const SizedBox(width: 10),
+            Text('Today, ', style: Styles.textStyle18),
             Text(
-              'Back',
-              style: Styles.textStyle26.copyWith(color: Colors.grey[800]),
+              'June 10',
+              style: Styles.textStyle18.copyWith(color: primaryColor),
             ),
           ],
         ),
-        Text('Ready To Make Some Progress?', style: Styles.textStyle12),
       ],
     );
   }

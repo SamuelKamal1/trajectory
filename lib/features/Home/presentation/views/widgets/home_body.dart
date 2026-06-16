@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/active_goals_text_widget.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/active_goals_tile_widget.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/overall_box_widget.dart';
@@ -11,7 +12,7 @@ class HomeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        padding: padding,
         child: Column(
           children: [
             const WelcomeWidget(),
