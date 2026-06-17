@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/active_goals_text_widget.dart';
-import 'package:trajectory/features/Home/presentation/views/widgets/active_goals_tile_widget.dart';
+import 'package:trajectory/core/widgets/active_goals_tile_widget.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/overall_box_widget.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/welcome_widget.dart';
 
@@ -28,7 +28,10 @@ class HomeBody extends StatelessWidget {
                     child: ListView.builder(
                       itemCount: 5,
                       itemBuilder: (context, index) {
-                        return const ActiveGoalsTile();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 15),
+                          child: const ActiveGoalsTile(),
+                        );
                       },
                     ),
                   ),

@@ -22,7 +22,7 @@ class GoalsFilterRow extends StatelessWidget {
       ),
       margin: const EdgeInsets.only(top: 20),
       child: Padding(
-        padding: const EdgeInsets.all(3.0),
+        padding: const EdgeInsets.all(1.0),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: List.generate(

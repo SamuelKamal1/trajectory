@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
-import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_buttons.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_row.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header_text.dart';
 
@@ -29,6 +30,10 @@ class _GoalsBodyState extends State<GoalsBody> {
               selectedIndex: _selectedIndex,
               onSelected: (index) => setState(() => _selectedIndex = index),
             ),
+            const SizedBox(height: 20),
+            const GoalsBanner(),
+            const SizedBox(height: 20),
+            const ActiveGoals(),
           ],
         ),
       ),
