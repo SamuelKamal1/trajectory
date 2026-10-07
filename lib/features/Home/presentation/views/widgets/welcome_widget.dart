@@ -5,6 +5,26 @@ import 'package:trajectory/core/utils/styles.dart';
 class WelcomeWidget extends StatelessWidget {
   const WelcomeWidget({super.key});
 
+  String _currentDate() {
+    final now = DateTime.now();
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+
+    return '${months[now.month - 1]} ${now.day}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -30,7 +50,7 @@ class WelcomeWidget extends StatelessWidget {
           children: [
             Text('Today, ', style: Styles.textStyle18),
             Text(
-              'June 10',
+              _currentDate(),
               style: Styles.textStyle18.copyWith(color: primaryColor),
             ),
           ],
