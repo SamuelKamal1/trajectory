@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/core/widgets/active_goals_tile_widget.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';
 
 class ActiveGoals extends StatelessWidget {
   const ActiveGoals({super.key});
