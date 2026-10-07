@@ -30,30 +30,61 @@ class WelcomeWidget extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('Welcome', style: Styles.textStyle26),
-                const SizedBox(width: 10),
-                Text(
-                  'Back',
-                  style: Styles.textStyle26.copyWith(color: Colors.grey[800]),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    Text('Welcome', style: Styles.textStyle26),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Back',
+                      style: Styles.textStyle26.copyWith(
+                        color: Colors.grey[800],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            Text('Ready To Make Some Progress?', style: Styles.textStyle12),
-          ],
+              ),
+              Text('Ready To Make Some Progress?', style: Styles.textStyle12),
+            ],
+          ),
         ),
-        Row(
-          children: [
-            Text('Today, ', style: Styles.textStyle18),
-            Text(
-              _currentDate(),
-              style: Styles.textStyle18.copyWith(color: primaryColor),
-            ),
-          ],
+        const SizedBox(width: 10),
+        Flexible(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final date = _currentDate();
+              if (constraints.maxWidth < 160) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Today,', style: Styles.textStyle18),
+                    Text(
+                      date,
+                      style: Styles.textStyle18.copyWith(color: primaryColor),
+                      textAlign: TextAlign.end,
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Today, ', style: Styles.textStyle18),
+                  Text(
+                    date,
+                    style: Styles.textStyle18.copyWith(color: primaryColor),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
