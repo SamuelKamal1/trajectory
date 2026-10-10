@@ -4,7 +4,6 @@ import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_banner.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_header.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_list.dart';
-import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_list_tile.dart';
 
 class DailyActionsBody extends StatelessWidget {
   const DailyActionsBody({super.key});

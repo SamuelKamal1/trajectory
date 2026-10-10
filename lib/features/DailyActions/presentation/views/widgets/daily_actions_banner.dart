@@ -16,9 +16,10 @@ class DailyActionsBanner extends StatelessWidget {
       child: Row(
         children: [
           Container(
+            padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               color: primaryColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
+              shape: BoxShape.circle,
             ),
             child: Icon(Icons.star_rounded, color: primaryColor, size: 50),
           ),

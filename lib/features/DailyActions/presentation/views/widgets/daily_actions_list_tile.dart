@@ -32,7 +32,6 @@ class DailyActionsListTile extends StatelessWidget {
         title: Text(
           "Run 5km in the morning",
           style: Styles.textStyle14.copyWith(
-            color: primaryColor,
             fontWeight: FontWeight.bold,
           ),
         ),
