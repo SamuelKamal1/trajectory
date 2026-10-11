@@ -7,6 +7,11 @@ class GoalsBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final imageSize = (MediaQuery.sizeOf(context).width * 0.3).clamp(
+      80.0,
+      140.0,
+    );
+
     return Container(
       decoration: BoxDecoration(
         color: primaryColor.withValues(alpha: 0.1),
@@ -16,8 +21,8 @@ class GoalsBanner extends StatelessWidget {
       child: Row(
         children: [
           Image(
-            width: MediaQuery.of(context).size.width * 0.3,
-            height: MediaQuery.of(context).size.width * 0.3,
+            width: imageSize,
+            height: imageSize,
             image: AssetImage('assets/images/goals.webp'),
           ),
           const SizedBox(width: 20),
