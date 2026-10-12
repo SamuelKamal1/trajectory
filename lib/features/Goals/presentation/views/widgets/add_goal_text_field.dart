@@ -38,7 +38,7 @@ class AddGoalTextField extends StatelessWidget {
   InputDecoration get _inputDecoration {
     return InputDecoration(
       contentPadding: _fieldPadding,
-      labelText: label,
+      labelText: isRequired ? '$label *' : '$label (Optional)',
       labelStyle: Styles.textStyle14.copyWith(color: Colors.grey[400]),
       floatingLabelStyle: WidgetStateTextStyle.resolveWith(
         (states) => Styles.textStyle14.copyWith(
