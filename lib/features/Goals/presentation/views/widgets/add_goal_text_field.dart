@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/styles.dart';
+
+const _fieldRadius = 10.0;
+const _fieldBorderWidth = 1.0;
+const _fieldPadding = EdgeInsets.symmetric(horizontal: 15);
+const _enabledBorderColor = Color.fromARGB(255, 222, 222, 222);
+
+class AddGoalTextField extends StatelessWidget {
+  const AddGoalTextField({
+    super.key,
+    required this.label,
+    required this.hintText,
+    this.isRequired = false,
+  });
+
+  final String label;
+  final String hintText;
+  final bool isRequired;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: TextFormField(
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        validator: isRequired ? _requiredValidator : null,
+        decoration: _inputDecoration,
+      ),
+    );
+  }
+
+  String? _requiredValidator(String? value) {
+    return value == null || value.trim().isEmpty ? '$label is required' : null;
+  }
+
+  InputDecoration get _inputDecoration {
+    return InputDecoration(
+      contentPadding: _fieldPadding,
+      labelText: label,
+      labelStyle: Styles.textStyle14.copyWith(color: Colors.grey[400]),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => Styles.textStyle14.copyWith(
+          color: states.contains(WidgetState.error) ? Colors.red : primaryColor,
+        ),
+      ),
+      hintText: hintText,
+      hintStyle: Styles.textStyle14.copyWith(
+        color: Colors.grey[400],
+        fontWeight: FontWeight.normal,
+      ),
+      focusedBorder: _border(primaryColor),
+      enabledBorder: _border(_enabledBorderColor),
+      errorBorder: _border(Colors.red),
+      focusedErrorBorder: _border(Colors.red),
+      errorStyle: Styles.textStyle12.copyWith(color: Colors.red),
+      border: _border(Colors.grey),
+    );
+  }
+
+  OutlineInputBorder _border(Color color) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(_fieldRadius),
+      borderSide: BorderSide(color: color, width: _fieldBorderWidth),
+    );
+  }
+}
