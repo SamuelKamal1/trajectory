@@ -13,17 +13,23 @@ class AddGoalTextField extends StatelessWidget {
     required this.label,
     required this.hintText,
     this.isRequired = false,
+    this.initialValue,
+    this.keyboardType,
   });
 
   final String label;
   final String hintText;
   final bool isRequired;
+  final String? initialValue;
+  final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: TextFormField(
+        initialValue: initialValue,
+        keyboardType: keyboardType,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         validator: isRequired ? _requiredValidator : null,
         decoration: _inputDecoration,

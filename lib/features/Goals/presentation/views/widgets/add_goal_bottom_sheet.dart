@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_button.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/discard_goal_button.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_selector.dart';
 
 Future<void> addGoalBottomSheet(BuildContext context) {
@@ -56,8 +59,14 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                         setState(() => selectedGoalType = type);
                       },
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 20),
+                    if (selectedGoalType == GoalType.quantitative)
+                      const QuantitativeGoalFields()
+                    else
+                      const RecurringGoalFields(),
                     AddGoalButton(),
+                    const SizedBox(height: 8),
+                    DiscardGoalButton(),
                   ],
                 ),
               ),
