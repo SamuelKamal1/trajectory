@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:trajectory/core/utils/app_router.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';
 
 class ActiveGoals extends StatelessWidget {
@@ -12,6 +14,7 @@ class ActiveGoals extends StatelessWidget {
         itemBuilder: (context, index) => GestureDetector(
           onTap: () {
             // Handle goal tap
+            context.push(AppRouter.kDetails);
           },
           child: Container(
             decoration: BoxDecoration(

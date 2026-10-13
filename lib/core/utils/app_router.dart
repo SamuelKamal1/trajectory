@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/daily_actions_view.dart';
+import 'package:trajectory/features/Goals/presentation/views/goals_details_views.dart';
 import 'package:trajectory/features/Goals/presentation/views/goals_views.dart';
 import 'package:trajectory/features/Home/presentation/views/home_view.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/onboarding_view.dart';
@@ -11,6 +12,7 @@ abstract class AppRouter {
   // ── Top-level routes ──────────────────────────────────────────────────────
   static const kSplash = '/';
   static const kOnBoarding = '/onboarding';
+  static const kDetails = '/details';
 
   // ── Shell (tab) routes ────────────────────────────────────────────────────
   // Each branch root must start with '/'.
@@ -22,7 +24,7 @@ abstract class AppRouter {
   static final router = GoRouter(
     initialLocation: kSplash,
     routes: [
-      // ── Splash & onboarding (no bottom bar) ─────────────────────────────
+      // ── Splash, onboarding & details (no bottom bar) ──────────────────────
       GoRoute(
         path: kSplash,
         builder: (context, state) => const SplashScreenView(),
@@ -30,6 +32,10 @@ abstract class AppRouter {
       GoRoute(
         path: kOnBoarding,
         builder: (context, state) => const OnBoardingView(),
+      ),
+      GoRoute(
+        path: kDetails,
+        builder: (context, state) => const GoalsDetailsView(),
       ),
 
       // ── Persistent shell with bottom NavigationBar ───────────────────────
@@ -43,8 +49,6 @@ abstract class AppRouter {
               GoRoute(
                 path: kHome,
                 builder: (context, state) => const HomeView(),
-                // Add nested routes for this branch below if needed:
-                // routes: [ GoRoute(path: 'detail', ...) ]
               ),
             ],
           ),
