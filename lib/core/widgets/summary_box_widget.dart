@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/core/utils/styles.dart';
-import 'package:trajectory/features/Home/presentation/views/widgets/overall_circular_progress_indicator_widget.dart';
-import 'package:trajectory/features/Home/presentation/views/widgets/overall_text_widget.dart';
+import 'package:trajectory/core/widgets/custom_circular_progress_indicator_widget.dart';
 
-class OverallBox extends StatelessWidget {
-  const OverallBox({super.key});
+class SummaryBox extends StatelessWidget {
+  const SummaryBox({super.key, required this.content, this.title});
+
+  final Widget content;
+  final Text? title;
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +25,13 @@ class OverallBox extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Overall Progress', style: Styles.textStyle14),
+          ?title,
           const SizedBox(height: 10),
           Row(
             children: [
-              OverallCircularProgressIndicator(),
+              CustomCircularProgressIndicator(),
               const Spacer(),
-              OverallText(),
+              content,
             ],
           ),
         ],

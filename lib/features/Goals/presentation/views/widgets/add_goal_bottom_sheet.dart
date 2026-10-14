@@ -49,10 +49,7 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                       hintText: 'Enter goal title',
                       isRequired: true,
                     ),
-                    AddGoalTextField(
-                      label: 'Goal Description',
-                      hintText: 'Enter goal description',
-                    ),
+                    AddGoalTextField(label: 'Notes', hintText: 'Add any notes or description for your goal'),
                     GoalTypeSelector(
                       selectedType: selectedGoalType,
                       onChanged: (type) {

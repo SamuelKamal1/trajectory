@@ -3,7 +3,7 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_row.dart';
-import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header_text.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header.dart';
 
 class GoalsBody extends StatefulWidget {
   const GoalsBody({super.key});

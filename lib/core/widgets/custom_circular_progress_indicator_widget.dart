@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
-class OverallCircularProgressIndicator extends StatelessWidget {
-  const OverallCircularProgressIndicator({super.key});
+class CustomCircularProgressIndicator extends StatelessWidget {
+  const CustomCircularProgressIndicator({super.key});
 
   @override
   Widget build(BuildContext context) {

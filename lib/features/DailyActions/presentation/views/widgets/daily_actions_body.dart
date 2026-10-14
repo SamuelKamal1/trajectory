@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
-import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_banner.dart';
+import 'package:trajectory/core/widgets/app_banner.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_header.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_list.dart';
 
@@ -18,7 +18,12 @@ class DailyActionsBody extends StatelessWidget {
           children: [
             DailyActionsHeader(),
             const SizedBox(height: 20),
-            DailyActionsBanner(),
+            AppBanner(
+              icon: Icons.star_rounded,
+              title: 'Daily Focus',
+              description:
+                  'Focus on the next right action that moves you forward.',
+            ),
             const SizedBox(height: 20),
             Text("Recommended for You", style: Styles.textStyle14),
             const SizedBox(height: 10),
@@ -29,4 +34,3 @@ class DailyActionsBody extends StatelessWidget {
     );
   }
 }
-
