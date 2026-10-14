@@ -32,7 +32,7 @@ class DailyActionsHeader extends StatelessWidget {
       children: [
         Text(
           'Daily Actions',
-          style: Styles.textStyle26.copyWith(color: Colors.grey[800]),
+          style: Styles.textStyle26.copyWith(color: secondaryColor),
         ),
         LayoutBuilder(
           builder: (context, constraints) {

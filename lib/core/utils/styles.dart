@@ -11,7 +11,7 @@ abstract class Styles {
   static final textStyle18 = TextStyle(
     fontSize: 18,
     fontWeight: FontWeight.bold,
-    color: Colors.grey[800],
+    color: secondaryColor,
   );
 
   static final textStyle16 = TextStyle(
@@ -23,7 +23,7 @@ abstract class Styles {
   static final textStyle14 = TextStyle(
     fontSize: 14,
     fontWeight: FontWeight.bold,
-    color: Colors.grey[800],
+    color: secondaryColor,
   );
 
   static final textStyle12 = TextStyle(

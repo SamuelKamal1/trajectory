@@ -43,9 +43,7 @@ class WelcomeWidget extends StatelessWidget {
                     const SizedBox(width: 10),
                     Text(
                       'Back',
-                      style: Styles.textStyle26.copyWith(
-                        color: Colors.grey[800],
-                      ),
+                      style: Styles.textStyle26.copyWith(color: secondaryColor),
                     ),
                   ],
                 ),

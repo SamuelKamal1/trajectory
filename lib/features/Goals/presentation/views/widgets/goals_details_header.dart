@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 
 class GoalsDetailsHeader extends StatelessWidget {
   const GoalsDetailsHeader({super.key});
@@ -13,37 +14,32 @@ class GoalsDetailsHeader extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Goal Title',
+            'Goal Details',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Styles.textStyle26.copyWith(
               fontSize: (MediaQuery.sizeOf(context).width * 0.065)
                   .clamp(20.0, 26.0)
                   .toDouble(),
+              color: secondaryColor,
             ),
           ),
         ),
         Row(
           children: [
-            IconButton(
-              color: primaryColor,
-              iconSize: 28,
-              focusColor: primaryColor,
-              padding: const EdgeInsets.all(0),
-              icon: Icon(Icons.edit_rounded),
-              onPressed: () {
-                // Handle edit button press
+            ActionButtons(
+              icon: Icons.edit_rounded,
+              onPressedAction: () {
+                // Implement your edit action here
               },
+              iconSize: 24,
             ),
-            IconButton(
-              color: primaryColor,
-              iconSize: 28,
-              focusColor: primaryColor,
-              padding: const EdgeInsets.all(0),
-              icon: Icon(Icons.arrow_forward_ios_rounded),
-              onPressed: () {
+            ActionButtons(
+              icon: Icons.arrow_forward_ios_rounded,
+              onPressedAction: () {
                 Navigator.of(context).pop();
               },
+              iconSize: 22,
             ),
           ],
         ),

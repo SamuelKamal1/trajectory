@@ -17,7 +17,7 @@ class SettingsBody extends StatelessWidget {
           children: [
             Text(
               'Settings',
-              style: Styles.textStyle26.copyWith(color: Colors.grey[800]),
+              style: Styles.textStyle26.copyWith(color: secondaryColor),
             ),
             const SizedBox(height: 20),
             SettingsBanner(),

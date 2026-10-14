@@ -2,10 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/core/widgets/custom_circular_progress_indicator_widget.dart';
 
 class SummaryBox extends StatelessWidget {
-  const SummaryBox({super.key, required this.content, this.title});
+  const SummaryBox({
+    super.key,
+    required this.content,
+    this.title,
+    this.showSpacer = true,
+    this.bottomContent,
+  });
 
   final Widget content;
-  final Text? title;
+  final Widget? title;
+  final bool showSpacer;
+  final Widget? bottomContent;
 
   @override
   Widget build(BuildContext context) {
@@ -26,14 +34,18 @@ class SummaryBox extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ?title,
-          const SizedBox(height: 10),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               CustomCircularProgressIndicator(),
-              const Spacer(),
-              content,
+              if (showSpacer) ...[
+                const Spacer(),
+                content,
+              ] else
+                Expanded(child: content),
             ],
           ),
+          ?bottomContent,
         ],
       ),
     );

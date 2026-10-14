@@ -21,7 +21,10 @@ class HomeBody extends StatelessWidget {
             const SizedBox(height: 20),
             SummaryBox(
               content: OverallText(),
-              title: Text('Overall Progress', style: Styles.textStyle14),
+              title: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text('Overall Progress', style: Styles.textStyle14),
+              ),
             ),
             const SizedBox(height: 20),
             Expanded(

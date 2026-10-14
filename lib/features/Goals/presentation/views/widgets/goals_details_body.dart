@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
-import 'package:trajectory/core/widgets/app_banner.dart';
+import 'package:trajectory/core/widgets/summary_box_widget.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_details_banner.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_summary_cards.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
 
 class GoalsDetailsBody extends StatelessWidget {
@@ -19,26 +21,53 @@ class GoalsDetailsBody extends StatelessWidget {
             children: [
               GoalsDetailsHeader(),
               const SizedBox(height: 20),
-              AppBanner(
-                icon: Icons.menu_book_outlined,
-                title: 'Goal Title',
-                moreContent: Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Text(
-                    'Quantitative Goal',
-                    style: Styles.textStyle12.copyWith(color: Colors.black54),
+              GoalDetailsBanner(),
+              const SizedBox(height: 20),
+              DateSectionWidget(),
+              const SizedBox(height: 20),
+              SummaryBox(
+                showSpacer: false,
+                content: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Current Progress',
+                        style: Styles.textStyle16.copyWith(
+                          color: secondaryColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Text(
+                            '70',
+                            style: Styles.textStyle26.copyWith(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 24,
+                            ),
+                          ),
+                          Text(' / ', style: Styles.textStyle18),
+                          Text('100', style: Styles.textStyle18),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                description:
-                    'This is a description of the goal. It provides more details about what the goal entails and how it can be achieved.',
+                bottomContent: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    children: [
+                      Expanded(child: GoalSummaryCards(title: 'Done')),
+                      const SizedBox(width: 10),
+                      Expanded(child: GoalSummaryCards(title: 'Total')),
+                      const SizedBox(width: 10),
+                      Expanded(child: GoalSummaryCards(title: 'Open')),
+                    ],
+                  ),
+                ),
               ),
-              SizedBox(height: 20),
-              DateSectionWidget(),
             ],
           ),
         ),
@@ -46,4 +75,3 @@ class GoalsDetailsBody extends StatelessWidget {
     );
   }
 }
-

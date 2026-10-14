@@ -52,7 +52,7 @@ class GoalTypeCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Styles.textStyle14.copyWith(
-                    color: Colors.grey[800],
+                    color: secondaryColor,
                     fontSize: 14 * scale,
                   ),
                 ),

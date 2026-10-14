@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_button.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
@@ -39,9 +40,7 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                   children: [
                     Text(
                       'Add Goal',
-                      style: Styles.textStyle18.copyWith(
-                        color: Colors.grey[800],
-                      ),
+                      style: Styles.textStyle18.copyWith(color: secondaryColor),
                     ),
                     const SizedBox(height: 20),
                     AddGoalTextField(
@@ -49,7 +48,10 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                       hintText: 'Enter goal title',
                       isRequired: true,
                     ),
-                    AddGoalTextField(label: 'Notes', hintText: 'Add any notes or description for your goal'),
+                    AddGoalTextField(
+                      label: 'Notes',
+                      hintText: 'Add any notes or description for your goal',
+                    ),
                     GoalTypeSelector(
                       selectedType: selectedGoalType,
                       onChanged: (type) {
