@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_banner.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
 
 class GoalsDetailsBody extends StatelessWidget {
@@ -36,6 +37,8 @@ class GoalsDetailsBody extends StatelessWidget {
                 description:
                     'This is a description of the goal. It provides more details about what the goal entails and how it can be achieved.',
               ),
+              SizedBox(height: 20),
+              DateSectionWidget(),
             ],
           ),
         ),
@@ -43,3 +46,4 @@ class GoalsDetailsBody extends StatelessWidget {
     );
   }
 }
+
