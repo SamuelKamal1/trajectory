@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
-import 'package:trajectory/core/widgets/app_snakbars.dart';
 
 class AppButton extends StatelessWidget {
   const AppButton({

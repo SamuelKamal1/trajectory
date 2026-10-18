@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/edit_goal_bottom_sheet.dart';
 
 class GoalsDetailsHeader extends StatelessWidget {
   const GoalsDetailsHeader({super.key});
@@ -30,7 +31,7 @@ class GoalsDetailsHeader extends StatelessWidget {
             ActionButtons(
               icon: Icons.edit_rounded,
               onPressedAction: () {
-                // Implement your edit action here
+                editGoalBottomSheet(context);
               },
               iconSize: 24,
             ),

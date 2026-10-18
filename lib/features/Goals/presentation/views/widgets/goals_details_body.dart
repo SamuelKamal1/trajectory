@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
-import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/tasks_list.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
