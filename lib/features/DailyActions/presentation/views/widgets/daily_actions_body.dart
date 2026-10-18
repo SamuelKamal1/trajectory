@@ -3,7 +3,7 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_banner.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_header.dart';
-import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_list.dart';
+import 'package:trajectory/core/widgets/tasks_list.dart';
 
 class DailyActionsBody extends StatelessWidget {
   const DailyActionsBody({super.key});
@@ -27,7 +27,12 @@ class DailyActionsBody extends StatelessWidget {
             const SizedBox(height: 20),
             Text("Recommended for You", style: Styles.textStyle14),
             const SizedBox(height: 10),
-            DailyActionsList(),
+            Expanded(
+              child: TasksList(
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: 10,
+              ),
+            ),
           ],
         ),
       ),

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
-class DailyActionsListTile extends StatelessWidget {
-  const DailyActionsListTile({super.key});
+class TasksTile extends StatelessWidget {
+  const TasksTile({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -31,9 +31,7 @@ class DailyActionsListTile extends StatelessWidget {
         ),
         title: Text(
           "Run 5km in the morning",
-          style: Styles.textStyle14.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+          style: Styles.textStyle14.copyWith(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
           "Run a Marathon",

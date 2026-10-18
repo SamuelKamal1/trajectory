@@ -1,0 +1,28 @@
+import 'package:flutter/material.dart';
+import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/styles.dart';
+
+class DetailsHeader extends StatelessWidget {
+  const DetailsHeader({super.key, required this.icon, required this.title, required this.iconColor});
+
+  final IconData icon;
+  final String title;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: iconColor, size: 30),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: Styles.textStyle16.copyWith(
+            color: secondaryColor,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+}

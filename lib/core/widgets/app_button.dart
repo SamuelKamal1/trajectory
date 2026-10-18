@@ -3,8 +3,17 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 
-class AddGoalButton extends StatelessWidget {
-  const AddGoalButton({super.key});
+class AppButton extends StatelessWidget {
+  const AppButton({
+    super.key,
+    required this.text,
+    this.onPressedAction,
+    required this.backgroundColor,
+  });
+
+  final String text;
+  final VoidCallback? onPressedAction;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -13,20 +22,16 @@ class AddGoalButton extends StatelessWidget {
       height: 50,
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: backgroundColor,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
         onPressed: () {
-          if (!Form.of(context).validate()) {
-            return;
-          }
-          Navigator.of(context).pop();
-          AppSnakbars.showSuccess(context, message: "Goal Added Successfully");
+          onPressedAction?.call();
         },
         child: Text(
-          'Add Goal',
+          text,
           style: Styles.textStyle18.copyWith(
             color: Colors.white,
             fontWeight: FontWeight.normal,

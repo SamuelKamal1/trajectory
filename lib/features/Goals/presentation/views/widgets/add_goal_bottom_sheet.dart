@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
-import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_button.dart';
+import 'package:trajectory/core/widgets/app_button.dart';
+import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
-import 'package:trajectory/features/Goals/presentation/views/widgets/discard_goal_button.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_selector.dart';
@@ -18,6 +18,7 @@ Future<void> addGoalBottomSheet(BuildContext context) {
     ),
     builder: (context) {
       var selectedGoalType = GoalType.quantitative;
+      final formKey = GlobalKey<FormState>();
 
       return StatefulBuilder(
         builder: (context, setState) {
@@ -34,6 +35,7 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                 20 + mediaQuery.viewInsets.bottom,
               ),
               child: Form(
+                key: formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,9 +65,28 @@ Future<void> addGoalBottomSheet(BuildContext context) {
                       const QuantitativeGoalFields()
                     else
                       const RecurringGoalFields(),
-                    AddGoalButton(),
+                    AppButton(
+                      text: 'Add Goal',
+                      onPressedAction: () {
+                        if (!(formKey.currentState?.validate() ?? false)) {
+                          return;
+                        }
+                        Navigator.of(context).pop();
+                        AppSnakbars.showSuccess(
+                          context,
+                          message: "Goal Added Successfully",
+                        );
+                      },
+                      backgroundColor: primaryColor,
+                    ),
                     const SizedBox(height: 8),
-                    DiscardGoalButton(),
+                    AppButton(
+                      text: 'Discard Goal',
+                      onPressedAction: () {
+                        Navigator.of(context).pop();
+                      },
+                      backgroundColor: Colors.red,
+                    ),
                   ],
                 ),
               ),
