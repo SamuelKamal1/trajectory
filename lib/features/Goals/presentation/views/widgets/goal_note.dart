@@ -3,7 +3,9 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class GoalNotes extends StatelessWidget {
-  const GoalNotes({super.key});
+  const GoalNotes({super.key, required this.description});
+
+  final String description;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +17,7 @@ class GoalNotes extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        'This is a note about the goal. It can contain important information or reminders related to the goal.',
+        description,
         style: Styles.textStyle14.copyWith(color: Colors.grey[700]),
       ),
     );

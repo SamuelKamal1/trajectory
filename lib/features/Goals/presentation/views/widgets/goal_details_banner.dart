@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_banner.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class GoalDetailsBanner extends StatelessWidget {
-  const GoalDetailsBanner({super.key});
+  const GoalDetailsBanner({super.key, required this.goal});
+
+  final Goal goal;
 
   @override
   Widget build(BuildContext context) {
     return AppBanner(
-      icon: Icons.menu_book_outlined,
-      title: 'Goal Title',
+      icon: goal.type == GoalType.quantitative
+          ? Icons.track_changes_rounded
+          : Icons.repeat_rounded,
+      title: goal.title,
       moreContent: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(10),
@@ -19,12 +24,15 @@ class GoalDetailsBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
-          'Quantitative Goal',
+          goal.type == GoalType.quantitative
+              ? 'Quantity Goal'
+              : 'Recurring Habit',
           style: Styles.textStyle12.copyWith(color: Colors.black54),
         ),
       ),
-      description:
-          'This is a description of the goal. It provides more details about what the goal entails and how it can be achieved.',
+      description: goal.category == null
+          ? (goal.description ?? 'No description provided.')
+          : '${goal.category} • ${goal.description ?? 'No description provided.'}',
     );
   }
 }

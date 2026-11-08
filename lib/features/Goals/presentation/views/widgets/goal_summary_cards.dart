@@ -3,9 +3,10 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class GoalSummaryCards extends StatelessWidget {
-  const GoalSummaryCards({super.key, required this.title});
+  const GoalSummaryCards({super.key, required this.title, required this.value});
 
   final String title;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +42,7 @@ class GoalSummaryCards extends StatelessWidget {
                 ),
               ),
               Text(
-                '7',
+                value,
                 style: Styles.textStyle16.copyWith(
                   color: secondaryColor,
                   fontWeight: FontWeight.bold,

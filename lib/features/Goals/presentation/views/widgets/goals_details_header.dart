@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/edit_goal_bottom_sheet.dart';
 
 class GoalsDetailsHeader extends StatelessWidget {
-  const GoalsDetailsHeader({super.key});
+  const GoalsDetailsHeader({super.key, this.goal});
+
+  final Goal? goal;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +18,7 @@ class GoalsDetailsHeader extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Goal Details',
+            goal?.title ?? 'Goal Details',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Styles.textStyle26.copyWith(

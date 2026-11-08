@@ -3,9 +3,12 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/summary_box_widget.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_summary_cards.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class DetailsSummaryBox extends StatelessWidget {
-  const DetailsSummaryBox({super.key});
+  const DetailsSummaryBox({super.key, required this.goal});
+
+  final Goal goal;
 
   @override
   Widget build(BuildContext context) {
@@ -26,14 +29,19 @@ class DetailsSummaryBox extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  '70',
+                  _formatNumber(goal.currentValue),
                   style: Styles.textStyle26.copyWith(
                     fontWeight: FontWeight.bold,
                     fontSize: 24,
                   ),
                 ),
                 Text(' / ', style: Styles.textStyle18),
-                Text('100', style: Styles.textStyle18),
+                Text(
+                  goal.targetValue == null
+                      ? 'Habit'
+                      : _formatNumber(goal.targetValue!),
+                  style: Styles.textStyle18,
+                ),
               ],
             ),
           ],
@@ -43,14 +51,39 @@ class DetailsSummaryBox extends StatelessWidget {
         padding: const EdgeInsets.only(top: 10),
         child: Row(
           children: [
-            Expanded(child: GoalSummaryCards(title: 'Done')),
+            Expanded(
+              child: GoalSummaryCards(
+                title: goal.type == GoalType.quantitative
+                    ? 'Progress'
+                    : 'Status',
+                value: goal.type == GoalType.quantitative
+                    ? '${(goal.progress * 100).round()}%'
+                    : (goal.isCompleted ? 'Done' : 'Active'),
+              ),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: GoalSummaryCards(title: 'Total')),
+            Expanded(
+              child: GoalSummaryCards(
+                title: 'Type',
+                value: goal.type == GoalType.quantitative
+                    ? 'Quantity'
+                    : 'Habit',
+              ),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: GoalSummaryCards(title: 'Open')),
+            Expanded(
+              child: GoalSummaryCards(
+                title: 'Status',
+                value: goal.status.value,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+
+  String _formatNumber(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
 }
