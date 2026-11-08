@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
-
-const _periods = ['One day', 'Two days', 'Three days', 'One week'];
+import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
 
 class RecurringGoalFields extends StatefulWidget {
-  const RecurringGoalFields({super.key});
+  const RecurringGoalFields({super.key, required this.viewModel});
+
+  final GoalFormViewModel viewModel;
 
   @override
   State<RecurringGoalFields> createState() => _RecurringGoalFieldsState();
 }
 
 class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
-  String? _period;
-  DateTime? _startDate;
-
   @override
   Widget build(BuildContext context) {
+    final viewModel = widget.viewModel;
     return Column(
       children: [
         AddGoalTextField(
@@ -24,37 +24,71 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
           hintText: 'Enter frequency',
           isRequired: true,
           keyboardType: TextInputType.number,
+          controller: viewModel.frequencyController,
+          validator: _positiveInteger,
         ),
-        DropdownButtonFormField<String>(
-          initialValue: _period,
+        DropdownButtonFormField<GoalPeriod>(
+          initialValue: viewModel.selectedPeriod,
           decoration: goalFieldDecoration('Period', 'Select period'),
-          items: _periods
+          items: GoalPeriod.values
               .map(
-                (period) =>
-                    DropdownMenuItem(value: period, child: Text(period)),
+                (period) => DropdownMenuItem(
+                  value: period,
+                  child: Text(_periodLabel(period)),
+                ),
               )
               .toList(),
           validator: (value) => value == null ? 'Period is required' : null,
-          onChanged: (value) => setState(() => _period = value),
+          onChanged: viewModel.setPeriod,
         ),
         const SizedBox(height: 20),
         AddGoalTextField(
           label: 'Duration Minutes',
           hintText: 'Enter duration in minutes',
-          isRequired: true,
+          isRequired: false,
           keyboardType: TextInputType.number,
+          controller: viewModel.durationMinutesController,
+          validator: _optionalPositiveInteger,
         ),
         GoalDateField(
           label: 'Start Date',
           isRequired: true,
-          onChanged: (date) => setState(() => _startDate = date),
+          selectedDate: viewModel.startDate,
+          onChanged: viewModel.setStartDate,
         ),
         GoalDateField(
           label: 'End Date',
-          isRequired: true,
-          firstDate: _startDate,
+          isRequired: false,
+          selectedDate: viewModel.endDate,
+          firstDate: viewModel.startDate,
+          onChanged: viewModel.setEndDate,
         ),
       ],
     );
+  }
+
+  String? _positiveInteger(String? value) {
+    final number = int.tryParse(value?.trim() ?? '');
+    return number == null || number <= 0
+        ? 'Value must be a whole number greater than zero'
+        : null;
+  }
+
+  String? _optionalPositiveInteger(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return null;
+    }
+    return _positiveInteger(value);
+  }
+
+  String _periodLabel(GoalPeriod period) {
+    switch (period) {
+      case GoalPeriod.daily:
+        return 'Daily';
+      case GoalPeriod.weekly:
+        return 'Weekly';
+      case GoalPeriod.monthly:
+        return 'Monthly';
+    }
   }
 }

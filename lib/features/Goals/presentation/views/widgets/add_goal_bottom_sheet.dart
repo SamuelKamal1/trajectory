@@ -1,100 +1,133 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_selector.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
-import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_selector.dart';
 
-Future<void> addGoalBottomSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+Future<void> addGoalBottomSheet(BuildContext context) async {
+  final goal = await showModalBottomSheet<Goal>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (context) {
-      var selectedGoalType = GoalType.quantitative;
-      final formKey = GlobalKey<FormState>();
+    builder: (_) => const _AddGoalSheet(),
+  );
 
-      return StatefulBuilder(
-        builder: (context, setState) {
-          final mediaQuery = MediaQuery.of(context);
-          final horizontalPadding = mediaQuery.size.width < 600 ? 20.0 : 32.0;
+  if (context.mounted && goal != null) {
+    AppSnakbars.showSuccess(context, message: 'Goal Added Successfully');
+  }
+}
 
-          return SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                20 + mediaQuery.viewInsets.bottom,
-              ),
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Add Goal',
-                      style: Styles.textStyle18.copyWith(color: secondaryColor),
-                    ),
-                    const SizedBox(height: 20),
-                    AddGoalTextField(
-                      label: 'Goal Title',
-                      hintText: 'Enter goal title',
-                      isRequired: true,
-                    ),
-                    AddGoalTextField(
-                      label: 'Notes',
-                      hintText: 'Add any notes or description for your goal',
-                    ),
-                    GoalTypeSelector(
-                      selectedType: selectedGoalType,
-                      onChanged: (type) {
-                        setState(() => selectedGoalType = type);
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    if (selectedGoalType == GoalType.quantitative)
-                      const QuantitativeGoalFields()
-                    else
-                      const RecurringGoalFields(),
-                    AppButton(
-                      text: 'Add Goal',
-                      onPressedAction: () {
-                        if (!(formKey.currentState?.validate() ?? false)) {
-                          return;
-                        }
-                        Navigator.of(context).pop();
-                        AppSnakbars.showSuccess(
-                          context,
-                          message: "Goal Added Successfully",
-                        );
-                      },
-                      backgroundColor: primaryColor,
-                    ),
-                    const SizedBox(height: 8),
-                    AppButton(
-                      text: 'Discard Goal',
-                      onPressedAction: () {
-                        Navigator.of(context).pop();
-                      },
-                      backgroundColor: Colors.red,
-                    ),
-                  ],
-                ),
+class _AddGoalSheet extends StatefulWidget {
+  const _AddGoalSheet();
+
+  @override
+  State<_AddGoalSheet> createState() => _AddGoalSheetState();
+}
+
+class _AddGoalSheetState extends State<_AddGoalSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final GoalFormViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = GoalFormViewModel();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _viewModel,
+      builder: (context, _) {
+        final mediaQuery = MediaQuery.of(context);
+        final horizontalPadding = mediaQuery.size.width < 600 ? 20.0 : 32.0;
+
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              20,
+              horizontalPadding,
+              20 + mediaQuery.viewInsets.bottom,
+            ),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Add Goal',
+                    style: Styles.textStyle18.copyWith(color: secondaryColor),
+                  ),
+                  const SizedBox(height: 20),
+                  AddGoalTextField(
+                    label: 'Goal Title',
+                    hintText: 'Enter goal title',
+                    isRequired: true,
+                    controller: _viewModel.titleController,
+                  ),
+                  AddGoalTextField(
+                    label: 'Notes',
+                    hintText: 'Add any notes or description for your goal',
+                    controller: _viewModel.descriptionController,
+                  ),
+                  AddGoalTextField(
+                    label: 'Category',
+                    hintText: 'Study, health, work...',
+                    controller: _viewModel.categoryController,
+                  ),
+                  GoalTypeSelector(
+                    selectedType: _viewModel.selectedType,
+                    onChanged: _viewModel.setType,
+                  ),
+                  const SizedBox(height: 20),
+                  if (_viewModel.selectedType == GoalType.quantitative)
+                    QuantitativeGoalFields(viewModel: _viewModel)
+                  else
+                    RecurringGoalFields(viewModel: _viewModel),
+                  AppButton(
+                    text: 'Add Goal',
+                    onPressedAction: _submit,
+                    backgroundColor: primaryColor,
+                  ),
+                  const SizedBox(height: 8),
+                  AppButton(
+                    text: 'Discard Goal',
+                    onPressedAction: () => Navigator.of(context).pop(),
+                    backgroundColor: Colors.red,
+                  ),
+                ],
               ),
             ),
-          );
-        },
-      );
-    },
-  );
+          ),
+        );
+      },
+    );
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final goal = _viewModel.createGoal();
+    Navigator.of(context).pop(goal);
+  }
 }

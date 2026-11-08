@@ -15,6 +15,8 @@ class AddGoalTextField extends StatelessWidget {
     this.isRequired = false,
     this.initialValue,
     this.keyboardType,
+    this.controller,
+    this.validator,
   });
 
   final String label;
@@ -22,18 +24,28 @@ class AddGoalTextField extends StatelessWidget {
   final bool isRequired;
   final String? initialValue;
   final TextInputType? keyboardType;
+  final TextEditingController? controller;
+  final FormFieldValidator<String>? validator;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
-      child: TextFormField(
-        initialValue: initialValue,
-        keyboardType: keyboardType,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        validator: isRequired ? _requiredValidator : null,
-        decoration: _inputDecoration,
-      ),
+      child: controller == null
+          ? TextFormField(
+              initialValue: initialValue,
+              keyboardType: keyboardType,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: validator ?? (isRequired ? _requiredValidator : null),
+              decoration: _inputDecoration,
+            )
+          : TextFormField(
+              controller: controller,
+              keyboardType: keyboardType,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: validator ?? (isRequired ? _requiredValidator : null),
+              decoration: _inputDecoration,
+            ),
     );
   }
 

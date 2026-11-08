@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
@@ -9,8 +10,9 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_s
 import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
 
-Future<void> editGoalBottomSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+Future<void> editGoalBottomSheet(BuildContext context) async {
+  final viewModel = GoalFormViewModel();
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,
@@ -66,9 +68,9 @@ Future<void> editGoalBottomSheet(BuildContext context) {
                     ),
                     const SizedBox(height: 20),
                     if (selectedGoalType == GoalType.quantitative)
-                      const QuantitativeGoalFields()
+                      QuantitativeGoalFields(viewModel: viewModel)
                     else
-                      const RecurringGoalFields(),
+                      RecurringGoalFields(viewModel: viewModel),
                     AppButton(
                       text: 'Save Changes',
                       onPressedAction: () {
@@ -100,4 +102,5 @@ Future<void> editGoalBottomSheet(BuildContext context) {
       );
     },
   );
+  viewModel.dispose();
 }

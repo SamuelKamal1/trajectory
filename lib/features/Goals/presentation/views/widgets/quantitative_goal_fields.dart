@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
+import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
 
 class QuantitativeGoalFields extends StatelessWidget {
-  const QuantitativeGoalFields({super.key});
+  const QuantitativeGoalFields({super.key, required this.viewModel});
+
+  final GoalFormViewModel viewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -14,21 +17,51 @@ class QuantitativeGoalFields extends StatelessWidget {
           hintText: 'Enter target value',
           isRequired: true,
           keyboardType: TextInputType.number,
+          controller: viewModel.targetValueController,
+          validator: (value) => _positiveNumber(value, 'Target value'),
         ),
         AddGoalTextField(
           label: 'Unit',
           hintText: 'Lessons, pages, books...',
           isRequired: true,
+          controller: viewModel.unitController,
         ),
         AddGoalTextField(
           label: 'Current Value',
           hintText: 'Enter current value',
           initialValue: '0',
           keyboardType: TextInputType.number,
+          controller: viewModel.currentValueController,
+          validator: (value) => _nonNegativeNumber(value, 'Current value'),
         ),
-        const GoalDateField(label: 'Start Date', isRequired: true),
-        const GoalDateField(label: 'Deadline', isRequired: true),
+        GoalDateField(
+          label: 'Start Date',
+          isRequired: true,
+          selectedDate: viewModel.startDate,
+          onChanged: viewModel.setStartDate,
+        ),
+        GoalDateField(
+          label: 'Deadline',
+          isRequired: false,
+          selectedDate: viewModel.deadline,
+          firstDate: viewModel.startDate,
+          onChanged: viewModel.setDeadline,
+        ),
       ],
     );
+  }
+
+  String? _positiveNumber(String? value, String label) {
+    final number = double.tryParse(value?.trim() ?? '');
+    return number == null || number <= 0
+        ? '$label must be greater than zero'
+        : null;
+  }
+
+  String? _nonNegativeNumber(String? value, String label) {
+    final number = double.tryParse(value?.trim() ?? '');
+    return number == null || number < 0
+        ? '$label must be zero or greater'
+        : null;
   }
 }
