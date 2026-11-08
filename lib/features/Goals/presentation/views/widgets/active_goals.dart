@@ -2,19 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/core/utils/app_router.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class ActiveGoals extends StatelessWidget {
-  const ActiveGoals({super.key});
+  const ActiveGoals({super.key, required this.goals});
+
+  final List<Goal> goals;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: ListView.builder(
-        itemCount: 5,
+        itemCount: goals.length,
         itemBuilder: (context, index) => GestureDetector(
           onTap: () {
             // Handle goal tap
-            context.push(AppRouter.kDetails);
+            context.push(AppRouter.kDetails, extra: goals[index]);
           },
           child: Container(
             decoration: BoxDecoration(
@@ -24,7 +27,7 @@ class ActiveGoals extends StatelessWidget {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
             margin: const EdgeInsets.only(bottom: 15),
-            child: const ActiveGoalsTile(),
+            child: ActiveGoalsTile(goal: goals[index]),
           ),
         ),
       ),

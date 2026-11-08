@@ -10,7 +10,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_s
 import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
 
-Future<void> addGoalBottomSheet(BuildContext context) async {
+Future<Goal?> addGoalBottomSheet(BuildContext context) async {
   final goal = await showModalBottomSheet<Goal>(
     context: context,
     isScrollControlled: true,
@@ -24,6 +24,7 @@ Future<void> addGoalBottomSheet(BuildContext context) async {
   if (context.mounted && goal != null) {
     AppSnakbars.showSuccess(context, message: 'Goal Added Successfully');
   }
+  return goal;
 }
 
 class _AddGoalSheet extends StatefulWidget {

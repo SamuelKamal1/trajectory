@@ -3,9 +3,12 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_bottom_sheet.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class GoalsHeaderText extends StatelessWidget {
-  const GoalsHeaderText({super.key});
+  const GoalsHeaderText({super.key, this.onGoalAdded});
+
+  final ValueChanged<Goal>? onGoalAdded;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +22,12 @@ class GoalsHeaderText extends StatelessWidget {
         ),
         ActionButtons(
           icon: Icons.add_rounded,
-          onPressedAction: () => addGoalBottomSheet(context),
+          onPressedAction: () async {
+            final goal = await addGoalBottomSheet(context);
+            if (goal != null) {
+              onGoalAdded?.call(goal);
+            }
+          },
           iconSize: 28,
         ),
       ],
