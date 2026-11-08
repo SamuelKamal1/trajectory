@@ -47,7 +47,7 @@ class _GoalsBodyState extends State<GoalsBody> {
                 onSelected: (index) => setState(() => _selectedIndex = index),
               ),
               const SizedBox(height: 20),
-              const GoalsBanner(),
+              GoalsBanner(goals: _viewModel.goals),
               const SizedBox(height: 20),
               if (_viewModel.errorMessage != null)
                 Text(_viewModel.errorMessage!)

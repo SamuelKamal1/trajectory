@@ -172,34 +172,57 @@ class _GoalDetailsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = goal.type == GoalType.quantitative
         ? [
-            'Target: ${_formatNumber(goal.targetValue!)} ${goal.unit ?? ''}',
-            'Current: ${_formatNumber(goal.currentValue)} ${goal.unit ?? ''}',
+            _DetailItem(
+              icon: Icons.flag_outlined,
+              label: 'Target',
+              value: '${_formatNumber(goal.targetValue!)} ${goal.unit ?? ''}'
+                  .trim(),
+            ),
+            _DetailItem(
+              icon: Icons.trending_up_rounded,
+              label: 'Current progress',
+              value: '${_formatNumber(goal.currentValue)} ${goal.unit ?? ''}'
+                  .trim(),
+            ),
             if (goal.deadline != null)
-              'Deadline: ${_formatDate(goal.deadline!)}',
+              _DetailItem(
+                icon: Icons.event_outlined,
+                label: 'Deadline',
+                value: _formatDate(goal.deadline!),
+              ),
           ]
         : [
-            'Frequency: ${goal.frequency} time(s) ${_periodLabel(goal.period!)}',
+            _DetailItem(
+              icon: Icons.repeat_rounded,
+              label: 'Frequency',
+              value: '${goal.frequency} time(s) ${_periodLabel(goal.period!)}',
+            ),
             if (goal.durationMinutes != null)
-              'Duration: ${goal.durationMinutes} minutes',
-            if (goal.endDate != null) 'End date: ${_formatDate(goal.endDate!)}',
+              _DetailItem(
+                icon: Icons.timer_outlined,
+                label: 'Duration',
+                value: '${goal.durationMinutes} minutes',
+              ),
+            if (goal.endDate != null)
+              _DetailItem(
+                icon: Icons.event_outlined,
+                label: 'End date',
+                value: _formatDate(goal.endDate!),
+              ),
           ];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade200),
+        color: primaryColor.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: primaryColor.withValues(alpha: 0.18)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: details
-            .map(
-              (detail) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(detail),
-              ),
-            )
+            .map((detail) => _GoalDetailRow(item: detail))
             .toList(),
       ),
     );
@@ -212,4 +235,59 @@ class _GoalDetailsCard extends StatelessWidget {
   String _formatNumber(double value) => value == value.roundToDouble()
       ? value.toInt().toString()
       : value.toString();
+}
+
+class _DetailItem {
+  const _DetailItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+}
+
+class _GoalDetailRow extends StatelessWidget {
+  const _GoalDetailRow({required this.item});
+
+  final _DetailItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: primaryColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(item.icon, size: 20, color: primaryColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.label,
+                  style: Styles.textStyle12.copyWith(color: Colors.black54),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.value,
+                  style: Styles.textStyle14.copyWith(color: secondaryColor),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

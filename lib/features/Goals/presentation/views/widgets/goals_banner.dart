@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class GoalsBanner extends StatelessWidget {
-  const GoalsBanner({super.key});
+  const GoalsBanner({super.key, required this.goals});
+
+  final List<Goal> goals;
 
   @override
   Widget build(BuildContext context) {
@@ -11,6 +14,14 @@ class GoalsBanner extends StatelessWidget {
       80.0,
       140.0,
     );
+    final activeGoals = goals
+        .where((goal) => goal.status == GoalStatus.active)
+        .length;
+    final completedGoals = goals.where((goal) => goal.isCompleted).length;
+    final progress = goals.isEmpty
+        ? 0
+        : goals.fold<double>(0, (total, goal) => total + goal.progress) /
+              goals.length;
 
     return Container(
       decoration: BoxDecoration(
@@ -30,10 +41,19 @@ class GoalsBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('You have 5 active goals.', style: Styles.textStyle14),
+                Text(
+                  goals.isEmpty
+                      ? 'No goals yet.'
+                      : 'You have $activeGoals active '
+                            '${activeGoals == 1 ? 'goal' : 'goals'}.',
+                  style: Styles.textStyle14,
+                ),
                 const SizedBox(height: 10),
                 Text(
-                  'Keep going, you\'re building your future!',
+                  goals.isEmpty
+                      ? 'Create your first goal and start building your future!'
+                      : '$completedGoals completed • '
+                            '${(progress * 100).round()}% average progress',
                   style: Styles.textStyle12.copyWith(color: Colors.black54),
                 ),
               ],
