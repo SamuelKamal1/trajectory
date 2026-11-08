@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_card.dart';
-
-enum GoalType { quantitative, recurring }
 
 class GoalTypeSelector extends StatelessWidget {
   const GoalTypeSelector({
