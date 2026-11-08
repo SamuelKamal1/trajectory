@@ -1,6 +1,5 @@
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path/path.dart' as path;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 
 abstract interface class GoalRepository {
@@ -9,53 +8,68 @@ abstract interface class GoalRepository {
   Future<void> deleteGoal(String id);
 }
 
-class SharedPreferencesGoalRepository implements GoalRepository {
-  SharedPreferencesGoalRepository({SharedPreferences? preferences})
-    : _preferences = preferences;
+class SqliteGoalRepository implements GoalRepository {
+  Database? _database;
 
-  static const _storageKey = 'goals';
-  SharedPreferences? _preferences;
+  Future<Database> get _db async {
+    final existingDatabase = _database;
+    if (existingDatabase != null) {
+      return existingDatabase;
+    }
 
-  Future<SharedPreferences> get _store async {
-    return _preferences ??= await SharedPreferences.getInstance();
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final databasesPath = await databaseFactory.getDatabasesPath();
+    final database = await databaseFactory.openDatabase(
+      path.join(databasesPath, 'trajectory.db'),
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (database, version) async {
+          await database.execute('''
+            CREATE TABLE goals (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              description TEXT,
+              type TEXT NOT NULL,
+              category TEXT,
+              start_date TEXT NOT NULL,
+              deadline TEXT,
+              end_date TEXT,
+              target_value REAL,
+              current_value REAL NOT NULL DEFAULT 0,
+              unit TEXT,
+              frequency INTEGER,
+              period TEXT,
+              duration_minutes INTEGER,
+              status TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    _database = database;
+    return database;
   }
 
   @override
   Future<List<Goal>> getGoals() async {
-    final store = await _store;
-    final values = store.getStringList(_storageKey) ?? [];
-    return values
-        .map(
-          (value) =>
-              Goal.fromMap(Map<String, Object?>.from(jsonDecode(value) as Map)),
-        )
-        .toList();
+    final rows = await (await _db).query('goals', orderBy: 'created_at DESC');
+    return rows.map(Goal.fromMap).toList();
   }
 
   @override
   Future<void> saveGoal(Goal goal) async {
-    final goals = await getGoals();
-    final index = goals.indexWhere((item) => item.id == goal.id);
-    if (index == -1) {
-      goals.add(goal);
-    } else {
-      goals[index] = goal;
-    }
-    await _write(goals);
+    await (await _db).insert(
+      'goals',
+      goal.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   @override
   Future<void> deleteGoal(String id) async {
-    final goals = await getGoals();
-    goals.removeWhere((goal) => goal.id == id);
-    await _write(goals);
-  }
-
-  Future<void> _write(List<Goal> goals) async {
-    final store = await _store;
-    await store.setStringList(
-      _storageKey,
-      goals.map((goal) => jsonEncode(goal.toMap())).toList(),
-    );
+    await (await _db).delete('goals', where: 'id = ?', whereArgs: [id]);
   }
 }

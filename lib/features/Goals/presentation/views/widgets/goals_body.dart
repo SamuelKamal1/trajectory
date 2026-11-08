@@ -52,7 +52,16 @@ class _GoalsBodyState extends State<GoalsBody> {
               if (_viewModel.errorMessage != null)
                 Text(_viewModel.errorMessage!)
               else if (_viewModel.isLoading)
-                const CircularProgressIndicator()
+                SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4,
+                    strokeCap: StrokeCap.round,
+                    color: primaryColor,
+                    backgroundColor: primaryColor.withValues(alpha: 0.15),
+                  ),
+                )
               else
                 ActiveGoals(goals: _viewModel.goals),
             ],

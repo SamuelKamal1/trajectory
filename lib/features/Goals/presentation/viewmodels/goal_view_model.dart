@@ -4,7 +4,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 
 class GoalViewModel extends ChangeNotifier {
   GoalViewModel({GoalRepository? repository})
-    : _repository = repository ?? SharedPreferencesGoalRepository();
+    : _repository = repository ?? SqliteGoalRepository();
 
   final GoalRepository _repository;
   List<Goal> _goals = [];
