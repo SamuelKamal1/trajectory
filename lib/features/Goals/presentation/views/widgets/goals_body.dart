@@ -8,44 +8,24 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_heade
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 
-class GoalsBody extends StatefulWidget {
+class GoalsBody extends StatelessWidget {
   const GoalsBody({super.key});
 
   @override
-  State<GoalsBody> createState() => _GoalsBodyState();
-}
-
-class _GoalsBodyState extends State<GoalsBody> {
-  final GoalCubit _cubit = GoalCubit();
-
-  final List<String> _filters = ['All', 'On Track', 'Off Track', 'At Risk'];
-
-  @override
-  void initState() {
-    super.initState();
-    _cubit.loadGoals();
-  }
-
-  @override
-  void dispose() {
-    _cubit.close();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    const filters = ['All', 'On Track', 'Off Track', 'At Risk'];
+
     return BlocBuilder<GoalCubit, GoalState>(
-      bloc: _cubit,
       builder: (context, state) => SafeArea(
         child: Padding(
           padding: padding,
           child: Column(
             children: [
-              GoalsHeaderText(onGoalAdded: _cubit.addGoal),
+              GoalsHeaderText(onGoalAdded: context.read<GoalCubit>().addGoal),
               GoalsFilterRow(
-                filters: _filters,
+                filters: filters,
                 selectedIndex: state.selectedFilter,
-                onSelected: _cubit.selectFilter,
+                onSelected: context.read<GoalCubit>().selectFilter,
               ),
               const SizedBox(height: 20),
               GoalsBanner(goals: state.goals),

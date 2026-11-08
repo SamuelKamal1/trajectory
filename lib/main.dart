@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/core/utils/app_router.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/OnBoarding/presentation/manager/onboarding_prefs.dart';
 
 void main() async {
@@ -14,6 +16,9 @@ class TrajectoryApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(routerConfig: AppRouter.router);
+    return BlocProvider<GoalCubit>(
+      create: (_) => GoalCubit()..loadGoals(),
+      child: MaterialApp.router(routerConfig: AppRouter.router),
+    );
   }
 }
