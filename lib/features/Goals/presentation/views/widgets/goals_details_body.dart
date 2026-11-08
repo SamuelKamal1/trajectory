@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_header.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_summary_box.dart';
@@ -11,88 +14,112 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_note.d
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
 
 class GoalsDetailsBody extends StatelessWidget {
-  const GoalsDetailsBody({super.key, this.goal});
+  const GoalsDetailsBody({super.key, this.goalId});
 
-  final Goal? goal;
+  final String? goalId;
 
   @override
   Widget build(BuildContext context) {
-    final currentGoal = goal;
+    return BlocBuilder<GoalCubit, GoalState>(
+      builder: (context, state) {
+        final currentGoal = _findGoal(state.goals);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Padding(
-          padding: padding,
-          child: Column(
-            children: [
-              GoalsDetailsHeader(goal: currentGoal),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 20),
-                      if (currentGoal == null)
-                        const _MissingGoalMessage()
-                      else ...[
-                        GoalDetailsBanner(goal: currentGoal),
-                        const SizedBox(height: 20),
-                        DateSectionWidget(goal: currentGoal),
-                        const SizedBox(height: 20),
-                        DetailsSummaryBox(goal: currentGoal),
-                        const SizedBox(height: 20),
-                        DetailsHeader(
-                          icon: Icons.today_rounded,
-                          title: "Today's Action",
-                          iconColor: primaryColor,
-                        ),
-                        const SizedBox(height: 10),
-                        _GoalActionCard(goal: currentGoal),
-                        const SizedBox(height: 20),
-                        DetailsHeader(
-                          icon: Icons.info_outline_rounded,
-                          title: 'Goal Details',
-                          iconColor: primaryColor,
-                        ),
-                        const SizedBox(height: 10),
-                        _GoalDetailsCard(goal: currentGoal),
-                        if (currentGoal.description?.isNotEmpty ?? false) ...[
+        return Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            child: Padding(
+              padding: padding,
+              child: Column(
+                children: [
+                  GoalsDetailsHeader(goal: currentGoal),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
                           const SizedBox(height: 20),
-                          DetailsHeader(
-                            icon: Icons.notes_rounded,
-                            title: 'Notes',
-                            iconColor: primaryColor,
-                          ),
-                          const SizedBox(height: 10),
-                          GoalNotes(description: currentGoal.description!),
+                          if (currentGoal == null)
+                            const _MissingGoalMessage()
+                          else ...[
+                            GoalDetailsBanner(goal: currentGoal),
+                            const SizedBox(height: 20),
+                            DateSectionWidget(goal: currentGoal),
+                            const SizedBox(height: 20),
+                            DetailsSummaryBox(goal: currentGoal),
+                            const SizedBox(height: 20),
+                            DetailsHeader(
+                              icon: Icons.today_rounded,
+                              title: "Today's Action",
+                              iconColor: primaryColor,
+                            ),
+                            const SizedBox(height: 10),
+                            _GoalActionCard(goal: currentGoal),
+                            const SizedBox(height: 20),
+                            DetailsHeader(
+                              icon: Icons.info_outline_rounded,
+                              title: 'Goal Details',
+                              iconColor: primaryColor,
+                            ),
+                            const SizedBox(height: 10),
+                            _GoalDetailsCard(goal: currentGoal),
+                            if (currentGoal.description?.isNotEmpty ??
+                                false) ...[
+                              const SizedBox(height: 20),
+                              DetailsHeader(
+                                icon: Icons.notes_rounded,
+                                title: 'Notes',
+                                iconColor: primaryColor,
+                              ),
+                              const SizedBox(height: 10),
+                              GoalNotes(description: currentGoal.description!),
+                            ],
+                          ],
+                          if (currentGoal != null) ...[
+                            const SizedBox(height: 20),
+                            DetailsHeader(
+                              icon: Icons.warning_rounded,
+                              title: 'Danger Zone',
+                              iconColor: Colors.red,
+                            ),
+                            const SizedBox(height: 10),
+                            AppButton(
+                              text: 'Delete Goal',
+                              backgroundColor: Colors.red,
+                              onPressedAction: () =>
+                                  _deleteGoal(context, currentGoal),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
                         ],
-                      ],
-                      if (currentGoal != null) ...[
-                        const SizedBox(height: 20),
-                        DetailsHeader(
-                          icon: Icons.warning_rounded,
-                          title: 'Danger Zone',
-                          iconColor: Colors.red,
-                        ),
-                        const SizedBox(height: 10),
-                        AppButton(
-                          text: 'Delete Goal',
-                          backgroundColor: Colors.red,
-                          onPressedAction: () {
-                            // Handle delete goal action
-                          },
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
+  }
+
+  Goal? _findGoal(List<Goal> goals) {
+    for (final goal in goals) {
+      if (goal.id == goalId) {
+        return goal;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _deleteGoal(BuildContext context, Goal goal) async {
+    await context.read<GoalCubit>().deleteGoal(goal.id);
+    if (!context.mounted) {
+      return;
+    }
+    final state = context.read<GoalCubit>().state;
+    if (state.status == GoalStatusState.loaded) {
+      Navigator.of(context).pop();
+    }
   }
 }
 

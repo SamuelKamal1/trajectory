@@ -2,7 +2,6 @@ import 'package:go_router/go_router.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/daily_actions_view.dart';
 import 'package:trajectory/features/Goals/presentation/views/goals_details_views.dart';
 import 'package:trajectory/features/Goals/presentation/views/goals_views.dart';
-import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Home/presentation/views/home_view.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/onboarding_view.dart';
 import 'package:trajectory/features/Settings/presentation/views/settings_view.dart';
@@ -37,7 +36,7 @@ abstract class AppRouter {
       GoRoute(
         path: kDetails,
         builder: (context, state) =>
-            GoalsDetailsView(goal: state.extra as Goal?),
+            GoalsDetailsView(goalId: state.extra as String?),
       ),
 
       // ── Persistent shell with bottom NavigationBar ───────────────────────

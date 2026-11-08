@@ -17,7 +17,7 @@ class ActiveGoals extends StatelessWidget {
         itemBuilder: (context, index) => GestureDetector(
           onTap: () {
             // Handle goal tap
-            context.push(AppRouter.kDetails, extra: goals[index]);
+            context.push(AppRouter.kDetails, extra: goals[index].id);
           },
           child: Container(
             decoration: BoxDecoration(
