@@ -1,61 +1,71 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
 
-class GoalFormViewModel extends ChangeNotifier {
-  GoalFormViewModel({GoalType initialType = GoalType.quantitative})
-    : selectedType = initialType;
+class GoalFormCubit extends Cubit<GoalFormState> {
+  GoalFormCubit({GoalType initialType = GoalType.quantitative})
+    : super(GoalFormState(type: initialType)) {
+    currentValueController.text = '0';
+  }
 
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final categoryController = TextEditingController();
   final targetValueController = TextEditingController();
-  final currentValueController = TextEditingController(text: '0');
+  final currentValueController = TextEditingController();
   final unitController = TextEditingController();
   final frequencyController = TextEditingController();
   final durationMinutesController = TextEditingController();
 
-  GoalType selectedType;
-  GoalPeriod? selectedPeriod;
-  DateTime? startDate;
-  DateTime? deadline;
-  DateTime? endDate;
+  GoalType get selectedType => state.type;
+  GoalPeriod? get selectedPeriod => state.period;
+  DateTime? get startDate => state.startDate;
+  DateTime? get deadline => state.deadline;
+  DateTime? get endDate => state.endDate;
 
   void setType(GoalType type) {
-    if (selectedType == type) {
-      return;
+    if (state.type != type) {
+      emit(state.copyWith(type: type));
     }
-    selectedType = type;
-    notifyListeners();
   }
 
   void setPeriod(GoalPeriod? period) {
-    selectedPeriod = period;
-    notifyListeners();
+    emit(
+      period == null
+          ? state.copyWith(clearPeriod: true)
+          : state.copyWith(period: period),
+    );
   }
 
   void setStartDate(DateTime date) {
-    startDate = date;
-    if (deadline != null && deadline!.isBefore(date)) {
-      deadline = null;
-    }
-    if (endDate != null && endDate!.isBefore(date)) {
-      endDate = null;
-    }
-    notifyListeners();
+    emit(
+      state.copyWith(
+        startDate: date,
+        clearDeadline: state.deadline?.isBefore(date) ?? false,
+        clearEndDate: state.endDate?.isBefore(date) ?? false,
+      ),
+    );
   }
 
   void setDeadline(DateTime? date) {
-    deadline = date;
-    notifyListeners();
+    emit(
+      date == null
+          ? state.copyWith(clearDeadline: true)
+          : state.copyWith(deadline: date),
+    );
   }
 
   void setEndDate(DateTime? date) {
-    endDate = date;
-    notifyListeners();
+    emit(
+      date == null
+          ? state.copyWith(clearEndDate: true)
+          : state.copyWith(endDate: date),
+    );
   }
 
   Goal createGoal() {
-    final start = startDate;
+    final start = state.startDate;
     if (start == null) {
       throw StateError('A start date is required');
     }
@@ -64,22 +74,22 @@ class GoalFormViewModel extends ChangeNotifier {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: titleController.text.trim(),
       description: _optionalText(descriptionController),
-      type: selectedType,
+      type: state.type,
       category: _optionalText(categoryController),
       startDate: start,
-      deadline: deadline,
-      endDate: endDate,
+      deadline: state.deadline,
+      endDate: state.endDate,
       targetValue: _optionalNumber(targetValueController),
       currentValue: _numberOrZero(currentValueController),
       unit: _optionalText(unitController),
       frequency: _optionalInteger(frequencyController),
-      period: selectedPeriod,
+      period: state.period,
       durationMinutes: _optionalInteger(durationMinutesController),
     );
   }
 
   @override
-  void dispose() {
+  Future<void> close() {
     titleController.dispose();
     descriptionController.dispose();
     categoryController.dispose();
@@ -88,7 +98,7 @@ class GoalFormViewModel extends ChangeNotifier {
     unitController.dispose();
     frequencyController.dispose();
     durationMinutesController.dispose();
-    super.dispose();
+    return super.close();
   }
 
   String? _optionalText(TextEditingController controller) {

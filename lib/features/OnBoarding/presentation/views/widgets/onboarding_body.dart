@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/core/utils/app_router.dart';
 import 'package:trajectory/features/OnBoarding/model/onboarding_model.dart';
 import 'package:trajectory/features/OnBoarding/presentation/manager/onboarding_prefs.dart';
+import 'package:trajectory/features/OnBoarding/presentation/bloc/onboarding_cubit.dart';
+import 'package:trajectory/features/OnBoarding/presentation/bloc/onboarding_state.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_next_button.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_screen.dart';
 
@@ -15,7 +18,6 @@ class OnBoardingBody extends StatefulWidget {
 
 class _OnBoardingBodyState extends State<OnBoardingBody> {
   final PageController _controller = PageController();
-  int _currentIndex = 0;
   final List<OnBoardingModel> onboardingData = [
     OnBoardingModel(
       imageUrl: 'assets/images/onboarding1.webp',
@@ -33,6 +35,9 @@ class _OnBoardingBodyState extends State<OnBoardingBody> {
       description: 'Set targets and reach new heights.',
     ),
   ];
+  late final OnboardingCubit _cubit = OnboardingCubit(
+    itemCount: onboardingData.length,
+  );
 
   Future<void> _finishOnBoarding() async {
     await OnboardingPrefs.setOnboardingSeen();
@@ -41,36 +46,48 @@ class _OnBoardingBodyState extends State<OnBoardingBody> {
   }
 
   @override
+  void dispose() {
+    _controller.dispose();
+    _cubit.close();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24.0),
-      child: Column(
-        children: [
-          Expanded(
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: onboardingData.length,
-              onPageChanged: (index) => setState(() => _currentIndex = index),
-              itemBuilder: (context, index) {
-                return OnBoardingScreen(onboardingData: onboardingData[index]);
+    return BlocBuilder<OnboardingCubit, OnboardingState>(
+      bloc: _cubit,
+      builder: (context, state) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24.0),
+        child: Column(
+          children: [
+            Expanded(
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: onboardingData.length,
+                onPageChanged: _cubit.setPage,
+                itemBuilder: (context, index) {
+                  return OnBoardingScreen(
+                    onboardingData: onboardingData[index],
+                  );
+                },
+              ),
+            ),
+            OnBoardingNextButton(
+              isLast: _cubit.isLastPage,
+              onNext: () {
+                if (!_cubit.isLastPage) {
+                  _controller.nextPage(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                  );
+                } else {
+                  _finishOnBoarding();
+                }
               },
             ),
-          ),
-          OnBoardingNextButton(
-            isLast: _currentIndex == onboardingData.length - 1,
-            onNext: () {
-              if (_currentIndex < onboardingData.length - 1) {
-                _controller.nextPage(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                );
-              } else {
-                _finishOnBoarding();
-              }
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
     );
   }

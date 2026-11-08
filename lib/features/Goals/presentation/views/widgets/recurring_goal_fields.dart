@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
-import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
 
 class RecurringGoalFields extends StatefulWidget {
   const RecurringGoalFields({super.key, required this.viewModel});
 
-  final GoalFormViewModel viewModel;
+  final GoalFormCubit viewModel;
 
   @override
   State<RecurringGoalFields> createState() => _RecurringGoalFieldsState();

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
-import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_selector.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
@@ -36,25 +38,25 @@ class _AddGoalSheet extends StatefulWidget {
 
 class _AddGoalSheetState extends State<_AddGoalSheet> {
   final _formKey = GlobalKey<FormState>();
-  late final GoalFormViewModel _viewModel;
+  late final GoalFormCubit _viewModel;
 
   @override
   void initState() {
     super.initState();
-    _viewModel = GoalFormViewModel();
+    _viewModel = GoalFormCubit();
   }
 
   @override
   void dispose() {
-    _viewModel.dispose();
+    _viewModel.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _viewModel,
-      builder: (context, _) {
+    return BlocBuilder<GoalFormCubit, GoalFormState>(
+      bloc: _viewModel,
+      builder: (context, state) {
         final mediaQuery = MediaQuery.of(context);
         final horizontalPadding = mediaQuery.size.width < 600 ? 20.0 : 32.0;
 
@@ -95,11 +97,11 @@ class _AddGoalSheetState extends State<_AddGoalSheet> {
                     controller: _viewModel.categoryController,
                   ),
                   GoalTypeSelector(
-                    selectedType: _viewModel.selectedType,
+                    selectedType: state.type,
                     onChanged: _viewModel.setType,
                   ),
                   const SizedBox(height: 20),
-                  if (_viewModel.selectedType == GoalType.quantitative)
+                  if (state.type == GoalType.quantitative)
                     QuantitativeGoalFields(viewModel: _viewModel)
                   else
                     RecurringGoalFields(viewModel: _viewModel),

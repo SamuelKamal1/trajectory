@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
-import 'package:trajectory/features/Goals/presentation/viewmodels/goal_form_view_model.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
@@ -11,7 +13,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/quantitativ
 import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
 
 Future<void> editGoalBottomSheet(BuildContext context) async {
-  final viewModel = GoalFormViewModel();
+  final viewModel = GoalFormCubit();
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -20,11 +22,11 @@ Future<void> editGoalBottomSheet(BuildContext context) async {
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (context) {
-      var selectedGoalType = GoalType.quantitative;
       final formKey = GlobalKey<FormState>();
 
-      return StatefulBuilder(
-        builder: (context, setState) {
+      return BlocBuilder<GoalFormCubit, GoalFormState>(
+        bloc: viewModel,
+        builder: (context, state) {
           final mediaQuery = MediaQuery.of(context);
           final horizontalPadding = mediaQuery.size.width < 600 ? 20.0 : 32.0;
 
@@ -61,13 +63,11 @@ Future<void> editGoalBottomSheet(BuildContext context) async {
                           'This is a description of the goal. It provides more details about what the goal entails and how it can be achieved.',
                     ),
                     GoalTypeSelector(
-                      selectedType: selectedGoalType,
-                      onChanged: (type) {
-                        setState(() => selectedGoalType = type);
-                      },
+                      selectedType: state.type,
+                      onChanged: viewModel.setType,
                     ),
                     const SizedBox(height: 20),
-                    if (selectedGoalType == GoalType.quantitative)
+                    if (state.type == GoalType.quantitative)
                       QuantitativeGoalFields(viewModel: viewModel)
                     else
                       RecurringGoalFields(viewModel: viewModel),
@@ -102,5 +102,5 @@ Future<void> editGoalBottomSheet(BuildContext context) async {
       );
     },
   );
-  viewModel.dispose();
+  await viewModel.close();
 }
