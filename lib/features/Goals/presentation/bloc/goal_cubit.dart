@@ -41,6 +41,88 @@ class GoalCubit extends Cubit<GoalState> {
     });
   }
 
+  Future<void> updateGoal(Goal goal) async {
+    await _run(() async {
+      await _repository.saveGoal(goal);
+      final goals = await _repository.getGoals();
+      emit(
+        state.copyWith(
+          status: GoalStatusState.loaded,
+          goals: goals,
+          clearError: true,
+        ),
+      );
+    });
+  }
+
+  Future<void> updateProgress(String id, double currentValue) async {
+    await _run(() async {
+      if (currentValue < 0) {
+        throw ArgumentError.value(
+          currentValue,
+          'currentValue',
+          'Current value cannot be negative',
+        );
+      }
+
+      Goal? goal;
+      for (final item in state.goals) {
+        if (item.id == id) {
+          goal = item;
+          break;
+        }
+      }
+      if (goal == null) {
+        throw StateError('Goal not found');
+      }
+
+      final status =
+          goal.type == GoalType.quantitative &&
+              goal.targetValue != null &&
+              currentValue >= goal.targetValue!
+          ? GoalStatus.completed
+          : goal.status == GoalStatus.completed
+          ? GoalStatus.active
+          : goal.status;
+      await _repository.saveGoal(
+        goal.copyWith(currentValue: currentValue, status: status),
+      );
+      final goals = await _repository.getGoals();
+      emit(
+        state.copyWith(
+          status: GoalStatusState.loaded,
+          goals: goals,
+          clearError: true,
+        ),
+      );
+    });
+  }
+
+  Future<void> updateStatus(String id, GoalStatus status) async {
+    await _run(() async {
+      Goal? goal;
+      for (final item in state.goals) {
+        if (item.id == id) {
+          goal = item;
+          break;
+        }
+      }
+      if (goal == null) {
+        throw StateError('Goal not found');
+      }
+
+      await _repository.saveGoal(goal.copyWith(status: status));
+      final goals = await _repository.getGoals();
+      emit(
+        state.copyWith(
+          status: GoalStatusState.loaded,
+          goals: goals,
+          clearError: true,
+        ),
+      );
+    });
+  }
+
   Future<void> deleteGoal(String id) async {
     await _run(() async {
       await _repository.deleteGoal(id);

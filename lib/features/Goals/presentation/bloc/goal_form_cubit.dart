@@ -4,9 +4,28 @@ import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
 
 class GoalFormCubit extends Cubit<GoalFormState> {
-  GoalFormCubit({GoalType initialType = GoalType.quantitative})
-    : super(GoalFormState(type: initialType)) {
-    currentValueController.text = '0';
+  GoalFormCubit({
+    GoalType initialType = GoalType.quantitative,
+    Goal? initialGoal,
+  }) : initialGoal = initialGoal,
+       super(
+         GoalFormState(
+           type: initialGoal?.type ?? initialType,
+           period: initialGoal?.period,
+           startDate: initialGoal?.startDate,
+           deadline: initialGoal?.deadline,
+           endDate: initialGoal?.endDate,
+         ),
+       ) {
+    final goal = initialGoal;
+    titleController.text = goal?.title ?? '';
+    descriptionController.text = goal?.description ?? '';
+    categoryController.text = goal?.category ?? '';
+    targetValueController.text = goal?.targetValue?.toString() ?? '';
+    currentValueController.text = '${goal?.currentValue ?? 0}';
+    unitController.text = goal?.unit ?? '';
+    frequencyController.text = goal?.frequency?.toString() ?? '';
+    durationMinutesController.text = goal?.durationMinutes?.toString() ?? '';
   }
 
   final titleController = TextEditingController();
@@ -17,6 +36,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
   final unitController = TextEditingController();
   final frequencyController = TextEditingController();
   final durationMinutesController = TextEditingController();
+  final formKey = GlobalKey<FormState>();
 
   GoalType get selectedType => state.type;
   GoalPeriod? get selectedPeriod => state.period;
@@ -71,7 +91,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     }
 
     return Goal(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: initialGoal?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
       title: titleController.text.trim(),
       description: _optionalText(descriptionController),
       type: state.type,
@@ -85,8 +105,12 @@ class GoalFormCubit extends Cubit<GoalFormState> {
       frequency: _optionalInteger(frequencyController),
       period: state.period,
       durationMinutes: _optionalInteger(durationMinutesController),
+      status: initialGoal?.status ?? GoalStatus.active,
+      createdAt: initialGoal?.createdAt,
     );
   }
+
+  final Goal? initialGoal;
 
   @override
   Future<void> close() {

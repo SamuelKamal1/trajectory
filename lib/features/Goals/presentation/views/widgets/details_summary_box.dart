@@ -14,6 +14,7 @@ class DetailsSummaryBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return SummaryBox(
       showSpacer: false,
+      progress: goal.progress,
       content: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
@@ -74,7 +75,7 @@ class DetailsSummaryBox extends StatelessWidget {
             Expanded(
               child: GoalSummaryCards(
                 title: 'Status',
-                value: goal.status.value,
+                value: goal.status.label,
               ),
             ),
           ],

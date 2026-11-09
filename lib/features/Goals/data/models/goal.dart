@@ -103,9 +103,7 @@ class Goal {
   final DateTime updatedAt;
 
   bool get isCompleted {
-    final target = targetValue;
-    return status == GoalStatus.completed ||
-        (target != null && currentValue >= target);
+    return status == GoalStatus.completed;
   }
 
   double get progress {

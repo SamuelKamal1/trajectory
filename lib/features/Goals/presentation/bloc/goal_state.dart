@@ -17,6 +17,32 @@ class GoalState {
 
   bool get isLoading => status == GoalStatusState.loading;
 
+  List<Goal> get filteredGoals {
+    if (selectedFilter == 0) {
+      return goals;
+    }
+
+    return goals.where((goal) {
+      final expectedProgress = _expectedProgress(goal);
+      final isOnTrack = goal.isCompleted || goal.progress >= expectedProgress;
+      final isAtRisk =
+          !isOnTrack &&
+          _daysUntilDue(goal) != null &&
+          _daysUntilDue(goal)! <= 7;
+
+      switch (selectedFilter) {
+        case 1:
+          return isOnTrack;
+        case 2:
+          return !isOnTrack && !isAtRisk;
+        case 3:
+          return isAtRisk;
+        default:
+          return true;
+      }
+    }).toList();
+  }
+
   GoalState copyWith({
     GoalStatusState? status,
     List<Goal>? goals,
@@ -30,5 +56,28 @@ class GoalState {
       selectedFilter: selectedFilter ?? this.selectedFilter,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );
+  }
+
+  double _expectedProgress(Goal goal) {
+    final dueDate = goal.deadline ?? goal.endDate;
+    if (dueDate == null) {
+      return 0.5;
+    }
+
+    final totalDuration = dueDate.difference(goal.startDate).inSeconds;
+    if (totalDuration <= 0) {
+      return goal.isCompleted ? 1 : 0;
+    }
+
+    final elapsed = DateTime.now().toUtc().difference(goal.startDate).inSeconds;
+    return (elapsed / totalDuration).clamp(0, 1).toDouble();
+  }
+
+  int? _daysUntilDue(Goal goal) {
+    final dueDate = goal.deadline ?? goal.endDate;
+    if (dueDate == null) {
+      return null;
+    }
+    return dueDate.difference(DateTime.now().toUtc()).inDays;
   }
 }

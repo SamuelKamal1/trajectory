@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
+import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
@@ -10,6 +11,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/date_sectio
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_header.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_summary_box.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_details_banner.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_dialogs.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_note.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
 
@@ -112,6 +114,11 @@ class GoalsDetailsBody extends StatelessWidget {
   }
 
   Future<void> _deleteGoal(BuildContext context, Goal goal) async {
+    final confirmed = await showDeleteGoalDialog(context, goal);
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+
     await context.read<GoalCubit>().deleteGoal(goal.id);
     if (!context.mounted) {
       return;
@@ -119,6 +126,8 @@ class GoalsDetailsBody extends StatelessWidget {
     final state = context.read<GoalCubit>().state;
     if (state.status == GoalStatusState.loaded) {
       Navigator.of(context).pop();
+    } else if (state.errorMessage != null) {
+      AppSnakbars.showError(context, message: state.errorMessage!);
     }
   }
 }
@@ -183,10 +192,60 @@ class _GoalActionCard extends StatelessWidget {
           Icon(Icons.play_circle_outline_rounded, color: primaryColor),
           const SizedBox(width: 10),
           Expanded(child: Text(action)),
-          TextButton(onPressed: () {}, child: const Text('Log')),
+          if (goal.type == GoalType.quantitative)
+            TextButton(
+              onPressed: () => _updateProgress(context, goal),
+              child: Text('Log', style: TextStyle(color: primaryColor)),
+            ),
+          TextButton(
+            onPressed: () => _toggleStatus(context, goal),
+            child: Text(
+              goal.isCompleted ? 'Reopen' : 'Complete',
+              style: TextStyle(color: primaryColor),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _updateProgress(BuildContext context, Goal goal) async {
+    final value = await showUpdateProgressDialog(context, goal);
+    if (value == null || !context.mounted) {
+      return;
+    }
+    await context.read<GoalCubit>().updateProgress(goal.id, value);
+    if (!context.mounted) {
+      return;
+    }
+    final state = context.read<GoalCubit>().state;
+    if (state.errorMessage == null) {
+      AppSnakbars.showSuccess(
+        context,
+        message: 'Progress Updated Successfully',
+      );
+    } else {
+      AppSnakbars.showError(context, message: state.errorMessage!);
+    }
+  }
+
+  Future<void> _toggleStatus(BuildContext context, Goal goal) async {
+    final status = goal.isCompleted ? GoalStatus.active : GoalStatus.completed;
+    await context.read<GoalCubit>().updateStatus(goal.id, status);
+    if (!context.mounted) {
+      return;
+    }
+    final error = context.read<GoalCubit>().state.errorMessage;
+    if (error == null) {
+      AppSnakbars.showSuccess(
+        context,
+        message: status == GoalStatus.completed
+            ? 'Goal Completed Successfully'
+            : 'Goal Reopened Successfully',
+      );
+    } else {
+      AppSnakbars.showError(context, message: error);
+    }
   }
 }
 

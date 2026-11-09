@@ -16,39 +16,46 @@ class GoalsBody extends StatelessWidget {
     const filters = ['All', 'On Track', 'Off Track', 'At Risk'];
 
     return BlocBuilder<GoalCubit, GoalState>(
-      builder: (context, state) => SafeArea(
-        child: Padding(
-          padding: padding,
-          child: Column(
-            children: [
-              GoalsHeaderText(onGoalAdded: context.read<GoalCubit>().addGoal),
-              GoalsFilterRow(
-                filters: filters,
-                selectedIndex: state.selectedFilter,
-                onSelected: context.read<GoalCubit>().selectFilter,
-              ),
-              const SizedBox(height: 20),
-              GoalsBanner(goals: state.goals),
-              const SizedBox(height: 20),
-              if (state.errorMessage != null)
-                Text(state.errorMessage!)
-              else if (state.isLoading)
-                SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 4,
-                    strokeCap: StrokeCap.round,
-                    color: primaryColor,
-                    backgroundColor: primaryColor.withValues(alpha: 0.15),
-                  ),
-                )
-              else
-                ActiveGoals(goals: state.goals),
-            ],
+      builder: (context, state) {
+        final filteredGoals = state.filteredGoals;
+        return SafeArea(
+          child: Padding(
+            padding: padding,
+            child: Column(
+              children: [
+                GoalsHeaderText(onGoalAdded: context.read<GoalCubit>().addGoal),
+                GoalsFilterRow(
+                  filters: filters,
+                  selectedIndex: state.selectedFilter,
+                  onSelected: context.read<GoalCubit>().selectFilter,
+                ),
+                const SizedBox(height: 20),
+                GoalsBanner(goals: filteredGoals),
+                const SizedBox(height: 20),
+                if (state.errorMessage != null)
+                  Text(state.errorMessage!)
+                else if (state.isLoading)
+                  SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 4,
+                      strokeCap: StrokeCap.round,
+                      color: primaryColor,
+                      backgroundColor: primaryColor.withValues(alpha: 0.15),
+                    ),
+                  )
+                else if (filteredGoals.isEmpty)
+                  const Expanded(
+                    child: Center(child: Text('No goals match this filter.')),
+                  )
+                else
+                  ActiveGoals(goals: filteredGoals),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

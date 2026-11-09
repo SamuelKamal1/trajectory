@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/edit_goal_bottom_sheet.dart';
 
@@ -33,9 +36,32 @@ class GoalsDetailsHeader extends StatelessWidget {
           children: [
             ActionButtons(
               icon: Icons.edit_rounded,
-              onPressedAction: () {
-                editGoalBottomSheet(context);
-              },
+              onPressedAction: goal == null
+                  ? null
+                  : () async {
+                      final updatedGoal = await editGoalBottomSheet(
+                        context,
+                        goal!,
+                      );
+                      if (updatedGoal != null && context.mounted) {
+                        await context.read<GoalCubit>().updateGoal(updatedGoal);
+                      }
+                      if (updatedGoal == null || !context.mounted) {
+                        return;
+                      }
+                      final error = context
+                          .read<GoalCubit>()
+                          .state
+                          .errorMessage;
+                      if (error == null) {
+                        AppSnakbars.showSuccess(
+                          context,
+                          message: 'Goal Updated Successfully',
+                        );
+                      } else {
+                        AppSnakbars.showError(context, message: error);
+                      }
+                    },
               iconSize: 24,
             ),
             ActionButtons(

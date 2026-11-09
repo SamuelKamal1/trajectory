@@ -5,12 +5,14 @@ class SummaryBox extends StatelessWidget {
   const SummaryBox({
     super.key,
     required this.content,
+    this.progress = 0.7,
     this.title,
     this.showSpacer = true,
     this.bottomContent,
   });
 
   final Widget content;
+  final double progress;
   final Widget? title;
   final bool showSpacer;
   final Widget? bottomContent;
@@ -37,7 +39,7 @@ class SummaryBox extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CustomCircularProgressIndicator(),
+              CustomCircularProgressIndicator(progress: progress),
               if (showSpacer) ...[
                 const Spacer(),
                 content,

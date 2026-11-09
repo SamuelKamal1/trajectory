@@ -14,6 +14,8 @@ class ActiveGoalsTile extends StatelessWidget {
     final progress = currentGoal?.progress ?? 0.7;
     final title = currentGoal?.title ?? 'Run a Marathon';
     final deadline = currentGoal?.deadline;
+    final isCompleted = currentGoal?.isCompleted ?? false;
+    final progressColor = primaryColor;
 
     return Row(
       children: [
@@ -21,14 +23,16 @@ class ActiveGoalsTile extends StatelessWidget {
           width: 50,
           height: 50,
           decoration: BoxDecoration(
-            color: primaryColor.withValues(alpha: 0.2),
+            color: progressColor.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(15),
           ),
           child: Icon(
-            currentGoal?.type == GoalType.quantitative
+            isCompleted
+                ? Icons.check_circle_rounded
+                : currentGoal?.type == GoalType.quantitative
                 ? Icons.track_changes_rounded
                 : Icons.repeat_rounded,
-            color: Color.fromARGB(255, 0, 153, 143),
+            color: progressColor,
           ),
         ),
         SizedBox(width: 15),
@@ -36,12 +40,33 @@ class ActiveGoalsTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Styles.textStyle14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Styles.textStyle14.copyWith(
+                        color: isCompleted ? primaryColor : null,
+                      ),
+                    ),
+                  ),
+                  if (isCompleted)
+                    Text(
+                      'Completed',
+                      style: Styles.textStyle12.copyWith(
+                        color: primaryColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 5),
               LinearProgressIndicator(
                 borderRadius: BorderRadius.circular(10),
                 value: progress,
-                color: primaryColor,
+                color: progressColor,
                 backgroundColor: Colors.grey[300],
               ),
               const SizedBox(height: 5),
@@ -58,7 +83,7 @@ class ActiveGoalsTile extends StatelessWidget {
                   ),
                   Text(
                     '${(progress * 100).round()}%',
-                    style: Styles.textStyle12,
+                    style: Styles.textStyle12.copyWith(color: progressColor),
                   ),
                 ],
               ),
@@ -68,7 +93,10 @@ class ActiveGoalsTile extends StatelessWidget {
         const SizedBox(width: 15),
         Text(
           '${(progress * 100).round()}%',
-          style: Styles.textStyle14.copyWith(fontWeight: FontWeight.bold),
+          style: Styles.textStyle14.copyWith(
+            color: progressColor,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ],
     );
