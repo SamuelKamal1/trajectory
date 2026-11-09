@@ -2,7 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 
 class OverallText extends StatelessWidget {
-  const OverallText({super.key});
+  const OverallText({
+    super.key,
+    required this.onTrackCount,
+    required this.atRiskCount,
+    required this.offTrackCount,
+  });
+
+  final int onTrackCount;
+  final int atRiskCount;
+  final int offTrackCount;
 
   @override
   Widget build(BuildContext context) {
@@ -21,11 +30,11 @@ class OverallText extends StatelessWidget {
         const SizedBox(width: 70),
         Column(
           children: [
-            Text('0', style: TextStyle(color: primaryColor)),
+            Text('$onTrackCount', style: TextStyle(color: primaryColor)),
             const SizedBox(height: 10),
-            const Text('0', style: TextStyle(color: Colors.orange)),
+            Text('$atRiskCount', style: TextStyle(color: Colors.orange)),
             const SizedBox(height: 10),
-            const Text('0', style: TextStyle(color: Colors.red)),
+            Text('$offTrackCount', style: TextStyle(color: Colors.red)),
           ],
         ),
       ],

@@ -18,7 +18,11 @@ class GoalState {
   bool get isLoading => status == GoalStatusState.loading;
 
   List<Goal> get filteredGoals {
-    if (selectedFilter == 0) {
+    return goalsForFilter(selectedFilter);
+  }
+
+  List<Goal> goalsForFilter(int filter) {
+    if (filter == 0) {
       return goals;
     }
 
@@ -30,7 +34,7 @@ class GoalState {
           _daysUntilDue(goal) != null &&
           _daysUntilDue(goal)! <= 7;
 
-      switch (selectedFilter) {
+      switch (filter) {
         case 1:
           return isOnTrack;
         case 2:

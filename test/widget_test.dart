@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
+import 'package:trajectory/features/Home/presentation/views/widgets/home_body.dart';
 
 void main() {
   group('Goal status', () {
@@ -85,6 +88,63 @@ void main() {
       );
     });
   });
+
+  group('Home dashboard', () {
+    testWidgets('shows an empty state when there are no active goals', (
+      tester,
+    ) async {
+      final cubit = GoalCubit(repository: InMemoryGoalRepository());
+      await cubit.loadGoals();
+
+      await tester.pumpWidget(_homeWithCubit(cubit));
+
+      expect(find.text('No active goals yet.'), findsOneWidget);
+      expect(find.text('0'), findsNWidgets(3));
+      await cubit.close();
+    });
+
+    testWidgets('shows active goals and their real progress', (tester) async {
+      final repository = InMemoryGoalRepository();
+      repository.goals.add(
+        _quantitativeGoal(id: 'active', target: 10, current: 5),
+      );
+      final cubit = GoalCubit(repository: repository);
+      await cubit.loadGoals();
+
+      await tester.pumpWidget(_homeWithCubit(cubit));
+
+      expect(find.text('Test goal'), findsOneWidget);
+      expect(find.text('50%'), findsNWidgets(3));
+      await cubit.close();
+    });
+
+    testWidgets('does not show completed goals in active goals list', (
+      tester,
+    ) async {
+      final repository = InMemoryGoalRepository();
+      repository.goals.add(
+        _quantitativeGoal(
+          id: 'completed',
+          target: 10,
+          current: 10,
+          status: GoalStatus.completed,
+        ),
+      );
+      final cubit = GoalCubit(repository: repository);
+      await cubit.loadGoals();
+
+      await tester.pumpWidget(_homeWithCubit(cubit));
+
+      expect(find.text('No active goals yet.'), findsOneWidget);
+      await cubit.close();
+    });
+  });
+}
+
+Widget _homeWithCubit(GoalCubit cubit) {
+  return MaterialApp(
+    home: BlocProvider.value(value: cubit, child: const HomeBody()),
+  );
 }
 
 Goal _quantitativeGoal({

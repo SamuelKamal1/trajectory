@@ -4,17 +4,17 @@ import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 
 class ActiveGoalsTile extends StatelessWidget {
-  const ActiveGoalsTile({super.key, this.goal});
+  const ActiveGoalsTile({super.key, required this.goal});
 
-  final Goal? goal;
+  final Goal goal;
 
   @override
   Widget build(BuildContext context) {
     final currentGoal = goal;
-    final progress = currentGoal?.progress ?? 0.7;
-    final title = currentGoal?.title ?? 'Run a Marathon';
-    final deadline = currentGoal?.deadline;
-    final isCompleted = currentGoal?.isCompleted ?? false;
+    final progress = currentGoal.progress;
+    final title = currentGoal.title;
+    final deadline = currentGoal.deadline;
+    final isCompleted = currentGoal.isCompleted;
     final progressColor = primaryColor;
 
     return Row(
@@ -29,7 +29,7 @@ class ActiveGoalsTile extends StatelessWidget {
           child: Icon(
             isCompleted
                 ? Icons.check_circle_rounded
-                : currentGoal?.type == GoalType.quantitative
+                : currentGoal.type == GoalType.quantitative
                 ? Icons.track_changes_rounded
                 : Icons.repeat_rounded,
             color: progressColor,
@@ -75,9 +75,9 @@ class ActiveGoalsTile extends StatelessWidget {
                 children: [
                   Text(
                     deadline == null
-                        ? (currentGoal?.endDate == null
+                        ? (currentGoal.endDate == null
                               ? 'No end date'
-                              : 'Ends: ${_formatDate(currentGoal!.endDate!)}')
+                              : 'Ends: ${_formatDate(currentGoal.endDate!)}')
                         : 'Deadline: ${_formatDate(deadline)}',
                     style: Styles.textStyle12,
                   ),
