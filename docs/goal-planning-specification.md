@@ -287,7 +287,12 @@ When a goal is edited, preserve historical completed actions where possible and 
 - Define recurring-goal completion semantics.
 - Define the date and time-zone policy.
 
-**Exit criteria:** written examples exist for daily, weekly, monthly, missed, fractional, and completed schedules.
+The confirmed decisions and MVVM boundaries are recorded in
+[`docs/domain-rules.md`](./domain-rules.md).
+
+**Exit criteria:** complete. The confirmed rules are recorded in
+[`docs/domain-rules.md`](./domain-rules.md). Phase 2 can implement the pure
+planning engine for fixed-deadline daily plans.
 
 ### Phase 2: Implement the domain planner
 
