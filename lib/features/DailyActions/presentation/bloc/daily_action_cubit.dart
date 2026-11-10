@@ -22,27 +22,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
 
   Future<void> loadToday() async {
     await _run(() async {
-      final today = _calendarDate(DateTime.now());
-      final goals = await _goalRepository.getGoals();
-      var firstDate = today;
-      for (final goal in goals) {
-        final start = _calendarDate(goal.startDate);
-        if (start.isBefore(firstDate)) {
-          firstDate = start;
-        }
-      }
-      await generateMissingActions(goals: goals);
-      await recoverMissedActions(goals: goals);
-      final actions = await _actionRepository.getForDateRange(firstDate, today);
-      emit(
-        state.copyWith(
-          status: DailyActionStatusState.loaded,
-          actions: actions,
-          startDate: firstDate,
-          endDate: today,
-          clearError: true,
-        ),
-      );
+      await _refreshToday();
     });
   }
 
@@ -157,8 +137,32 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   Future<void> recalculateGoal(Goal goal, {DateTime? fromDate}) async {
     await _run(() async {
       await _recalculateGoal(goal, fromDate: fromDate);
-      await _reloadCurrentRange();
+      await _refreshToday();
     });
+  }
+
+  Future<void> _refreshToday() async {
+    final today = _calendarDate(DateTime.now());
+    final goals = await _goalRepository.getGoals();
+    var firstDate = today;
+    for (final goal in goals) {
+      final start = _calendarDate(goal.startDate);
+      if (start.isBefore(firstDate)) {
+        firstDate = start;
+      }
+    }
+    await generateMissingActions(goals: goals);
+    await recoverMissedActions(goals: goals);
+    final actions = await _actionRepository.getForDateRange(firstDate, today);
+    emit(
+      state.copyWith(
+        status: DailyActionStatusState.loaded,
+        actions: actions,
+        startDate: firstDate,
+        endDate: today,
+        clearError: true,
+      ),
+    );
   }
 
   Future<void> recoverMissedActions({List<Goal>? goals}) async {

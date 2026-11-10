@@ -164,4 +164,35 @@ void main() {
       2,
     );
   });
+
+  test('refreshes overdue actions after a goal date edit', () async {
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final goal = Goal(
+      id: 'goal-1',
+      title: 'Read',
+      type: GoalType.quantitative,
+      startDate: today,
+      deadline: today.add(const Duration(days: 1)),
+      targetValue: 4,
+      unit: 'pages',
+    );
+    await goalRepository.saveGoal(goal);
+    await cubit.loadToday();
+
+    final updatedGoal = goal.copyWith(
+      startDate: today.subtract(const Duration(days: 2)),
+    );
+    await goalRepository.saveGoal(updatedGoal);
+    await cubit.recalculateGoal(updatedGoal);
+
+    expect(
+      cubit.state.actions.any(
+        (action) =>
+            action.actionDate.isBefore(today) &&
+            action.goalId == updatedGoal.id,
+      ),
+      isTrue,
+    );
+  });
 }
