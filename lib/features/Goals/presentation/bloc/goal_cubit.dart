@@ -87,12 +87,14 @@ class GoalCubit extends Cubit<GoalState> {
   }
 
   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
-    if (goal.type != GoalType.recurring ||
-        plan == null ||
-        goal.targetValue != null) {
+    if (goal.type != GoalType.recurring || plan == null) {
       return goal;
     }
-    return goal.copyWith(targetValue: goal.currentValue + plan.remainingAmount);
+    return goal.copyWith(
+      targetValue: plan.remainingAmount < goal.currentValue
+          ? goal.currentValue
+          : plan.remainingAmount,
+    );
   }
 
   Future<List<Goal>> _ensureRecurringTargets(List<Goal> goals) async {

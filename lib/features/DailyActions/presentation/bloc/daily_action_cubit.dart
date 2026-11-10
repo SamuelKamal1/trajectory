@@ -181,6 +181,31 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   }
 
   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+    if (goal.type == GoalType.recurring &&
+        goal.endDate != null &&
+        goal.frequency != null &&
+        goal.period != null) {
+      final today = _calendarDate(DateTime.now());
+      var startDate = _calendarDate(fromDate ?? today);
+      final goalStart = _calendarDate(goal.startDate);
+      if (goalStart.isAfter(startDate)) {
+        startDate = goalStart;
+      }
+      if (startDate.isAfter(_calendarDate(goal.endDate!))) {
+        return;
+      }
+      final plan = _planningService.planRecurring(
+        goalId: goal.id,
+        startDate: goal.startDate,
+        endDate: goal.endDate!,
+        frequency: goal.frequency!,
+        period: goal.period!,
+        durationMinutes: goal.durationMinutes,
+      );
+      await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
+      return;
+    }
+
     final endDate = goal.deadline ?? goal.endDate;
     final target = goal.targetValue;
     final unit = goal.unit;

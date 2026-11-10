@@ -150,6 +150,36 @@ void main() {
     expect(cubit.state.goals.single.deadline, updatedDeadline.toUtc());
   });
 
+  test('persists and publishes an edited recurring duration', () async {
+    final start = DateTime.now();
+    final goal = Goal(
+      id: 'habit-1',
+      title: 'Exercise',
+      type: GoalType.recurring,
+      startDate: start,
+      endDate: start.add(const Duration(days: 2)),
+      frequency: 1,
+      period: GoalPeriod.daily,
+      durationMinutes: 30,
+    );
+    await cubit.addGoal(goal);
+
+    final updatedGoal = goal.copyWith(durationMinutes: 45);
+    await cubit.updateGoal(updatedGoal);
+
+    expect(cubit.state.goals.single.durationMinutes, 45);
+    final savedGoals = await SqliteGoalRepository(
+      database: database,
+    ).getGoals();
+    expect(savedGoals.single.durationMinutes, 45);
+
+    final actions = await SqliteDailyActionRepository(
+      database: database,
+    ).getForDateRange(start, start.add(const Duration(days: 2)));
+    expect(actions, isNotEmpty);
+    expect(actions.every((action) => action.plannedValue == 45), isTrue);
+  });
+
   test('form preserves selected dates when creating an edited goal', () async {
     final original = Goal(
       id: 'goal-1',
