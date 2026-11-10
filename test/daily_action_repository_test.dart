@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:trajectory/features/Goals/data/database/goal_database.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
@@ -189,5 +190,66 @@ void main() {
 
     expect(await actionRepository.getById(actions().first.id), isNotNull);
     expect((await goalRepository.getGoals()).single.title, 'Read more');
+  });
+
+  test('migrates a version 1 database to the daily actions schema', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final legacy = await databaseFactory.openDatabase(
+      databaseFile.path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE goals (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              description TEXT,
+              type TEXT NOT NULL,
+              category TEXT,
+              start_date TEXT NOT NULL,
+              deadline TEXT,
+              end_date TEXT,
+              target_value REAL,
+              current_value REAL NOT NULL DEFAULT 0,
+              unit TEXT,
+              frequency INTEGER,
+              period TEXT,
+              duration_minutes INTEGER,
+              status TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+        },
+      ),
+    );
+    await legacy.close();
+
+    final migrated = await database.database;
+    expect(await migrated.getVersion(), GoalDatabase.version);
+    final tables = await migrated.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      ['daily_actions'],
+    );
+    expect(tables, hasLength(1));
+  });
+
+  test('reopening the database keeps generation idempotent', () async {
+    await goalRepository.saveGoal(goal());
+    final planned = actions();
+    expect(await actionRepository.generateMissing(planned), 2);
+    await database.close();
+
+    database = GoalDatabase(databasePath: databaseFile.path);
+    actionRepository = SqliteDailyActionRepository(database: database);
+    expect(await actionRepository.generateMissing(planned), 0);
+    expect(
+      await actionRepository.getForDateRange(
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 3),
+      ),
+      hasLength(2),
+    );
   });
 }

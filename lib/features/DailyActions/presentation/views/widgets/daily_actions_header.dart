@@ -51,8 +51,8 @@ class DailyActionsHeader extends StatelessWidget {
               );
             }
 
-            return Row(
-              mainAxisSize: MainAxisSize.min,
+            return Wrap(
+              spacing: 4,
               children: [
                 Text('Today, ', style: Styles.textStyle18),
                 Text(

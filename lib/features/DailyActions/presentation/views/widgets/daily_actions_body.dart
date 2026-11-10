@@ -120,11 +120,21 @@ class _ActionSummary extends StatelessWidget {
     final total = state.actions.length;
     return Row(
       children: [
-        Text('Daily Actions', style: Styles.textStyle18),
-        const Spacer(),
-        Text(
-          '${state.completedCount} of $total complete',
-          style: Styles.textStyle14.copyWith(color: primaryColor),
+        Expanded(
+          child: Text(
+            'Daily Actions',
+            style: Styles.textStyle18,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            '${state.completedCount} of $total complete',
+            style: Styles.textStyle14.copyWith(color: primaryColor),
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );
