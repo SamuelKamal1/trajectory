@@ -49,10 +49,7 @@ class DailyActionsBody extends StatelessWidget {
                   final today = _calendarDate(DateTime.now());
                   final overdue = state.actions
                       .where(
-                        (action) =>
-                            action.actionDate.isBefore(today) &&
-                            action.status != DailyActionStatus.completed &&
-                            action.status != DailyActionStatus.skipped,
+                        (action) => action.actionDate.isBefore(today),
                       )
                       .toList();
                   final todayActions = state.actions
@@ -227,6 +224,7 @@ class _DailyActionTile extends StatelessWidget {
         subtitle: Text(
           '${_formatValue(action.plannedValue)} ${action.unit}'
           '${isOverdue ? ' • Overdue' : ''}'
+          '${isCompleted ? ' • Completed' : ''}'
           '${isSkipped ? ' • Skipped' : ''}',
           style: Styles.textStyle12,
         ),
