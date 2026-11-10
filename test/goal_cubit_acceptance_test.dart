@@ -92,4 +92,35 @@ void main() {
       isEmpty,
     );
   });
+
+  test('derives recurring progress from completed scheduled actions', () async {
+    final start = DateTime.now();
+    await cubit.addGoal(
+      Goal(
+        id: 'habit-1',
+        title: 'Exercise',
+        type: GoalType.recurring,
+        startDate: start,
+        endDate: start.add(const Duration(days: 2)),
+        frequency: 1,
+        period: GoalPeriod.daily,
+        durationMinutes: 30,
+      ),
+    );
+
+    final actionRepository = SqliteDailyActionRepository(database: database);
+    final actions = await actionRepository.getForDateRange(
+      start,
+      start.add(const Duration(days: 2)),
+    );
+    expect(actions, hasLength(3));
+
+    await actionRepository.complete(actions.first.id);
+    await cubit.loadGoals();
+
+    final savedGoal = cubit.state.goals.single;
+    expect(savedGoal.currentValue, 30);
+    expect(savedGoal.targetValue, 90);
+    expect(savedGoal.progress, closeTo(1 / 3, 0.000001));
+  });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
+import 'package:trajectory/features/Goals/data/models/goal_period.dart';
 
 void main() {
   final service = GoalPlanningService();
@@ -57,6 +58,50 @@ void main() {
   });
 
   group('GoalPlanningService', () {
+    test('creates recurring daily actions for a habit schedule', () {
+      final result = service.planRecurring(
+        goalId: 'habit-1',
+        startDate: DateTime(2026, 1, 1),
+        endDate: DateTime(2026, 1, 3),
+        frequency: 1,
+        period: GoalPeriod.daily,
+        durationMinutes: 30,
+      );
+
+      expect(result.actions, hasLength(3));
+      expect(
+        result.actions.map((action) => action.actionDate),
+        [
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 2),
+          DateTime.utc(2026, 1, 3),
+        ],
+      );
+      expect(result.actions.every((action) => action.unit == 'minutes'), isTrue);
+      expect(result.actions.every((action) => action.plannedValue == 30), isTrue);
+    });
+
+    test('creates weekly recurring occurrences within each week', () {
+      final result = service.planRecurring(
+        goalId: 'habit-1',
+        startDate: DateTime(2026, 1, 1),
+        endDate: DateTime(2026, 1, 14),
+        frequency: 2,
+        period: GoalPeriod.weekly,
+      );
+
+      expect(result.actions, hasLength(4));
+      expect(
+        result.actions.map((action) => action.actionDate),
+        [
+          DateTime.utc(2026, 1, 2),
+          DateTime.utc(2026, 1, 4),
+          DateTime.utc(2026, 1, 9),
+          DateTime.utc(2026, 1, 11),
+        ],
+      );
+    });
+
     test('creates one deterministic action per inclusive day', () {
       final result = service.plan(input(target: 10));
 

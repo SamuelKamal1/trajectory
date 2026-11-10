@@ -62,6 +62,9 @@ class Goal {
         'Recurring goals require a positive frequency and a period',
       );
     }
+    if (type == GoalType.recurring && endDate == null) {
+      throw ArgumentError('Recurring goals require an end date');
+    }
     if (target != null && target < 0) {
       throw ArgumentError.value(
         target,

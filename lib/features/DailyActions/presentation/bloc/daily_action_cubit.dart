@@ -75,6 +75,24 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       final endDate = goal.deadline ?? goal.endDate;
       final target = goal.targetValue;
       final unit = goal.unit;
+      if (goal.type == GoalType.recurring &&
+          goal.endDate != null &&
+          goal.frequency != null &&
+          goal.period != null) {
+        actions.addAll(
+          _planningService
+              .planRecurring(
+                goalId: goal.id,
+                startDate: goal.startDate,
+                endDate: goal.endDate!,
+                frequency: goal.frequency!,
+                period: goal.period!,
+                durationMinutes: goal.durationMinutes,
+              )
+              .actions,
+        );
+        continue;
+      }
       if (goal.type != GoalType.quantitative ||
           endDate == null ||
           target == null ||

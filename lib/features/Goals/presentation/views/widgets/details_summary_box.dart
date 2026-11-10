@@ -74,8 +74,12 @@ class DetailsSummaryBox extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: GoalSummaryCards(
-                title: 'Status',
-                value: goal.status.label,
+                title: goal.type == GoalType.quantitative
+                    ? 'Status'
+                    : 'Schedule',
+                value: goal.type == GoalType.quantitative
+                    ? goal.status.label
+                    : _scheduleLabel,
               ),
             ),
           ],
@@ -85,4 +89,13 @@ class DetailsSummaryBox extends StatelessWidget {
   }
 
   String _formatNumber(double value) => value.round().toString();
+
+  String get _scheduleLabel {
+    final frequency = goal.frequency;
+    final period = goal.period;
+    if (frequency == null || period == null) {
+      return 'Not set';
+    }
+    return '$frequency/${period.value}';
+  }
 }

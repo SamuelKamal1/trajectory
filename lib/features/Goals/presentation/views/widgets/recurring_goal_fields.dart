@@ -20,8 +20,8 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
     return Column(
       children: [
         AddGoalTextField(
-          label: 'Frequency',
-          hintText: 'Enter frequency',
+          label: 'Occurrences',
+          hintText: 'How many times in each period?',
           isRequired: true,
           keyboardType: TextInputType.number,
           controller: viewModel.frequencyController,
@@ -42,6 +42,14 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
           onChanged: viewModel.setPeriod,
         ),
         const SizedBox(height: 20),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Schedule',
+            style: TextStyle(color: Colors.grey[700], fontSize: 13),
+          ),
+        ),
+        const SizedBox(height: 8),
         AddGoalTextField(
           label: 'Duration Minutes',
           hintText: 'Enter duration in minutes',
@@ -58,7 +66,7 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
         ),
         GoalDateField(
           label: 'End Date',
-          isRequired: false,
+          isRequired: true,
           selectedDate: viewModel.endDate,
           firstDate: viewModel.startDate,
           onChanged: viewModel.setEndDate,

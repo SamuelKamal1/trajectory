@@ -26,7 +26,9 @@ class GoalCubit extends Cubit<GoalState> {
 
   Future<void> loadGoals() async {
     await _run(() async {
-      final goals = await _repository.getGoals();
+      var goals = await _repository.getGoals();
+      await _ensureRecurringTargets(goals);
+      goals = await _repository.getGoals();
       emit(
         state.copyWith(
           status: GoalStatusState.loaded,
@@ -40,7 +42,7 @@ class GoalCubit extends Cubit<GoalState> {
   Future<void> addGoal(Goal goal) async {
     await _run(() async {
       final plan = _planIfSupported(goal);
-      await _repository.saveGoal(goal);
+      await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
       if (plan != null) {
         await _actionRepository.generateMissing(plan.actions);
       }
@@ -58,7 +60,7 @@ class GoalCubit extends Cubit<GoalState> {
   Future<void> updateGoal(Goal goal) async {
     await _run(() async {
       final plan = _planIfSupported(goal);
-      await _repository.saveGoal(goal);
+      await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
       if (plan != null) {
         await _actionRepository.replaceFuture(
           goal.id,
@@ -77,7 +79,48 @@ class GoalCubit extends Cubit<GoalState> {
     });
   }
 
+  Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
+    if (goal.type != GoalType.recurring ||
+        plan == null ||
+        goal.targetValue != null) {
+      return goal;
+    }
+    return goal.copyWith(
+      targetValue: goal.currentValue + plan.remainingAmount,
+    );
+  }
+
+  Future<void> _ensureRecurringTargets(List<Goal> goals) async {
+    for (final goal in goals) {
+      if (goal.type != GoalType.recurring || goal.targetValue != null) {
+        continue;
+      }
+      final plan = _planIfSupported(goal);
+      if (plan != null) {
+        await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
+      }
+    }
+  }
+
   GoalPlanningResult? _planIfSupported(Goal goal) {
+    if (goal.type == GoalType.recurring) {
+      final frequency = goal.frequency;
+      final period = goal.period;
+      final endDate = goal.endDate;
+      if (frequency == null || period == null || endDate == null) {
+        throw ArgumentError(
+          'Recurring goals require frequency, period, and end date',
+        );
+      }
+      return _planningService.planRecurring(
+        goalId: goal.id,
+        startDate: goal.startDate,
+        endDate: endDate,
+        frequency: frequency,
+        period: period,
+        durationMinutes: goal.durationMinutes,
+      );
+    }
     if (goal.type != GoalType.quantitative) {
       return null;
     }
