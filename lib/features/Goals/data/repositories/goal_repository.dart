@@ -1,6 +1,6 @@
-import 'package:path/path.dart' as path;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import '../database/goal_database.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 abstract interface class GoalRepository {
   Future<List<Goal>> getGoals();
@@ -9,49 +9,12 @@ abstract interface class GoalRepository {
 }
 
 class SqliteGoalRepository implements GoalRepository {
-  Database? _database;
+  SqliteGoalRepository({GoalDatabase? database})
+    : _databaseProvider = database ?? GoalDatabase();
 
-  Future<Database> get _db async {
-    final existingDatabase = _database;
-    if (existingDatabase != null) {
-      return existingDatabase;
-    }
+  final GoalDatabase _databaseProvider;
 
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-    final databasesPath = await databaseFactory.getDatabasesPath();
-    final database = await databaseFactory.openDatabase(
-      path.join(databasesPath, 'trajectory.db'),
-      options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (database, version) async {
-          await database.execute('''
-            CREATE TABLE goals (
-              id TEXT PRIMARY KEY,
-              title TEXT NOT NULL,
-              description TEXT,
-              type TEXT NOT NULL,
-              category TEXT,
-              start_date TEXT NOT NULL,
-              deadline TEXT,
-              end_date TEXT,
-              target_value REAL,
-              current_value REAL NOT NULL DEFAULT 0,
-              unit TEXT,
-              frequency INTEGER,
-              period TEXT,
-              duration_minutes INTEGER,
-              status TEXT NOT NULL,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL
-            )
-          ''');
-        },
-      ),
-    );
-    _database = database;
-    return database;
-  }
+  Future<Database> get _db => _databaseProvider.database;
 
   @override
   Future<List<Goal>> getGoals() async {

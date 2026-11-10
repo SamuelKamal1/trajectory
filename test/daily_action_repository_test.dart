@@ -1,0 +1,136 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:trajectory/features/Goals/data/database/goal_database.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
+import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+import 'package:trajectory/features/Goals/domain/domain.dart';
+
+void main() {
+  late File databaseFile;
+  late GoalDatabase database;
+  late SqliteGoalRepository goalRepository;
+  late SqliteDailyActionRepository actionRepository;
+
+  setUp(() {
+    databaseFile = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}'
+      'trajectory-test-${DateTime.now().microsecondsSinceEpoch}.db',
+    );
+    database = GoalDatabase(databasePath: databaseFile.path);
+    goalRepository = SqliteGoalRepository(database: database);
+    actionRepository = SqliteDailyActionRepository(database: database);
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (databaseFile.existsSync()) {
+      await databaseFile.delete();
+    }
+  });
+
+  Goal goal() {
+    return Goal(
+      id: 'goal-1',
+      title: 'Read',
+      type: GoalType.quantitative,
+      startDate: DateTime.utc(2026, 1, 1),
+      deadline: DateTime.utc(2026, 1, 3),
+      targetValue: 3,
+      unit: 'pages',
+    );
+  }
+
+  List<DailyAction> actions() {
+    return [
+      DailyAction(
+        id: 'goal-1-2026-01-01',
+        goalId: 'goal-1',
+        actionDate: DateTime.utc(2026, 1, 1),
+        plannedValue: 1,
+        unit: 'pages',
+      ),
+      DailyAction(
+        id: 'goal-1-2026-01-02',
+        goalId: 'goal-1',
+        actionDate: DateTime.utc(2026, 1, 2),
+        plannedValue: 1,
+        unit: 'pages',
+      ),
+    ];
+  }
+
+  test('persists actions and queries inclusive date ranges', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.generateMissing(actions());
+
+    expect(
+      await actionRepository.getForDate(DateTime(2026, 1, 1)),
+      hasLength(1),
+    );
+    expect(
+      await actionRepository.getForDateRange(
+        DateTime(2026, 1, 1),
+        DateTime(2026, 1, 2),
+      ),
+      hasLength(2),
+    );
+    expect((await actionRepository.getById(actions().first.id))!.unit, 'pages');
+  });
+
+  test('generation is idempotent and preserves existing actions', () async {
+    await goalRepository.saveGoal(goal());
+    final initial = actions();
+    expect(await actionRepository.generateMissing(initial), 2);
+
+    final changed = DailyAction(
+      id: initial.first.id,
+      goalId: initial.first.goalId,
+      actionDate: initial.first.actionDate,
+      plannedValue: 99,
+      unit: initial.first.unit,
+    );
+    expect(await actionRepository.generateMissing([changed]), 0);
+    expect((await actionRepository.getById(initial.first.id))!.plannedValue, 1);
+  });
+
+  test('completion and undo atomically update parent goal progress', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.save(actions().first);
+
+    await actionRepository.complete(
+      actions().first.id,
+      completedAt: DateTime.utc(2026, 1, 1, 8),
+    );
+    expect(
+      (await actionRepository.getById(actions().first.id))!.status,
+      DailyActionStatus.completed,
+    );
+    expect((await goalRepository.getGoals()).single.currentValue, 1);
+
+    await actionRepository.undo(actions().first.id);
+    expect(
+      (await actionRepository.getById(actions().first.id))!.status,
+      DailyActionStatus.planned,
+    );
+    expect((await goalRepository.getGoals()).single.currentValue, 0);
+
+    await actionRepository.complete(actions().first.id);
+    await actionRepository.skip(actions().first.id);
+    expect(
+      (await actionRepository.getById(actions().first.id))!.status,
+      DailyActionStatus.skipped,
+    );
+    expect((await goalRepository.getGoals()).single.currentValue, 0);
+  });
+
+  test('foreign keys delete actions with their parent goal', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.save(actions().first);
+
+    await goalRepository.deleteGoal(goal().id);
+
+    expect(await actionRepository.getById(actions().first.id), isNull);
+  });
+}
