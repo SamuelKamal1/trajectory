@@ -58,15 +58,17 @@ class GoalCubit extends Cubit<GoalState> {
   Future<void> updateGoal(Goal goal) async {
     await _run(() async {
       final plan = _planIfSupported(goal);
-      await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
-      if (plan != null) {
-        await _actionRepository.replaceFuture(
-          goal.id,
-          _calendarDate(DateTime.now()),
-          plan.actions,
-        );
+      final savedGoal = _goalWithPlanTarget(goal, plan);
+      await _repository.saveGoal(savedGoal);
+      final goals = [...state.goals];
+      final index = goals.indexWhere(
+        (currentGoal) => currentGoal.id == savedGoal.id,
+      );
+      if (index == -1) {
+        goals.add(savedGoal);
+      } else {
+        goals[index] = savedGoal;
       }
-      final goals = await _repository.getGoals();
       emit(
         state.copyWith(
           status: GoalStatusState.loaded,
@@ -74,6 +76,13 @@ class GoalCubit extends Cubit<GoalState> {
           clearError: true,
         ),
       );
+      if (plan != null) {
+        await _actionRepository.replaceFuture(
+          goal.id,
+          _calendarDate(DateTime.now()),
+          plan.actions,
+        );
+      }
     });
   }
 

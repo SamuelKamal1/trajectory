@@ -59,11 +59,12 @@ class GoalFormCubit extends Cubit<GoalFormState> {
   }
 
   void setStartDate(DateTime date) {
+    final normalizedDate = _calendarDate(date);
     emit(
       state.copyWith(
-        startDate: date,
-        clearDeadline: state.deadline?.isBefore(date) ?? false,
-        clearEndDate: state.endDate?.isBefore(date) ?? false,
+        startDate: normalizedDate,
+        clearDeadline: state.deadline?.isBefore(normalizedDate) ?? false,
+        clearEndDate: state.endDate?.isBefore(normalizedDate) ?? false,
       ),
     );
   }
@@ -72,7 +73,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     emit(
       date == null
           ? state.copyWith(clearDeadline: true)
-          : state.copyWith(deadline: date),
+          : state.copyWith(deadline: _calendarDate(date)),
     );
   }
 
@@ -80,7 +81,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     emit(
       date == null
           ? state.copyWith(clearEndDate: true)
-          : state.copyWith(endDate: date),
+          : state.copyWith(endDate: _calendarDate(date)),
     );
   }
 
@@ -142,5 +143,9 @@ class GoalFormCubit extends Cubit<GoalFormState> {
   int? _optionalInteger(TextEditingController controller) {
     final value = controller.text.trim();
     return value.isEmpty ? null : int.tryParse(value);
+  }
+
+  DateTime _calendarDate(DateTime value) {
+    return DateTime.utc(value.year, value.month, value.day);
   }
 }
