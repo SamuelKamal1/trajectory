@@ -32,6 +32,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         }
       }
       await generateMissingActions();
+      await recoverMissedActions();
       final actions = await _actionRepository.getForDateRange(firstDate, today);
       emit(
         state.copyWith(
@@ -120,9 +121,82 @@ class DailyActionCubit extends Cubit<DailyActionState> {
 
   Future<void> recalculateFutureActions() async {
     await _run(() async {
-      await generateMissingActions();
+      final goals = await _goalRepository.getGoals();
+      for (final goal in goals) {
+        await _recalculateGoal(goal);
+      }
       await _reloadCurrentRange();
     });
+  }
+
+  Future<void> recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+    await _run(() async {
+      await _recalculateGoal(goal, fromDate: fromDate);
+      await _reloadCurrentRange();
+    });
+  }
+
+  Future<void> recoverMissedActions() async {
+    final today = _calendarDate(DateTime.now());
+    await _actionRepository.markMissedBefore(today);
+    final goals = await _goalRepository.getGoals();
+    for (final goal in goals) {
+      if (goal.type == GoalType.quantitative &&
+          goal.targetValue != null &&
+          goal.unit != null &&
+          (goal.deadline ?? goal.endDate) != null &&
+          goal.currentValue < goal.targetValue!) {
+        await _recalculateGoal(goal, fromDate: today);
+      }
+    }
+  }
+
+  Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+    final endDate = goal.deadline ?? goal.endDate;
+    final target = goal.targetValue;
+    final unit = goal.unit;
+    if (goal.type != GoalType.quantitative ||
+        endDate == null ||
+        target == null ||
+        unit == null ||
+        goal.currentValue >= target) {
+      return;
+    }
+    final today = _calendarDate(DateTime.now());
+    var startDate = _calendarDate(fromDate ?? today);
+    final goalStart = _calendarDate(goal.startDate);
+    if (goalStart.isAfter(startDate)) {
+      startDate = goalStart;
+    }
+    if (startDate.isAfter(_calendarDate(endDate))) {
+      return;
+    }
+    final existingActions = await _actionRepository.getForDateRange(
+      startDate,
+      endDate,
+    );
+    final hasCompletedStartDate = existingActions.any(
+      (action) =>
+          action.actionDate == startDate &&
+          action.status == DailyActionStatus.completed,
+    );
+    if (hasCompletedStartDate) {
+      startDate = startDate.add(const Duration(days: 1));
+      if (startDate.isAfter(_calendarDate(endDate))) {
+        return;
+      }
+    }
+    final plan = _planningService.plan(
+      GoalPlanningInput(
+        goalId: goal.id,
+        startDate: startDate,
+        endDate: endDate,
+        targetAmount: target,
+        currentAmount: goal.currentValue,
+        unit: unit,
+      ),
+    );
+    await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
   }
 
   Future<void> _reloadCurrentRange() async {

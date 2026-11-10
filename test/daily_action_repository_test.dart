@@ -133,4 +133,61 @@ void main() {
 
     expect(await actionRepository.getById(actions().first.id), isNull);
   });
+
+  test('replaces future actions while preserving completed history', () async {
+    await goalRepository.saveGoal(goal());
+    final initial = actions();
+    await actionRepository.generateMissing(initial);
+    await actionRepository.complete(initial.first.id);
+
+    await actionRepository.replaceFuture(goal().id, DateTime.utc(2026, 1, 1), [
+      DailyAction(
+        id: initial.first.id,
+        goalId: goal().id,
+        actionDate: DateTime.utc(2026, 1, 1),
+        plannedValue: 9,
+        unit: 'pages',
+      ),
+      DailyAction(
+        id: 'goal-1-2026-01-03',
+        goalId: goal().id,
+        actionDate: DateTime.utc(2026, 1, 3),
+        plannedValue: 2,
+        unit: 'pages',
+      ),
+    ]);
+
+    final stored = await actionRepository.getForDateRange(
+      DateTime.utc(2026, 1, 1),
+      DateTime.utc(2026, 1, 3),
+    );
+    expect(stored, hasLength(2));
+    expect(stored.first.status, DailyActionStatus.completed);
+    expect(stored.first.plannedValue, 1);
+    expect(stored.last.plannedValue, 2);
+  });
+
+  test('marks planned actions before a date as missed', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.generateMissing(actions());
+
+    expect(
+      await actionRepository.markMissedBefore(DateTime.utc(2026, 1, 2)),
+      1,
+    );
+    expect(
+      (await actionRepository.getById(actions().first.id))!.status,
+      DailyActionStatus.missed,
+    );
+  });
+
+  test('saving an edited goal preserves its daily actions', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.save(actions().first);
+
+    await goalRepository.saveGoal(goal().copyWith(title: 'Read more'));
+
+    expect(await actionRepository.getById(actions().first.id), isNotNull);
+    expect((await goalRepository.getGoals()).single.title, 'Read more');
+  });
 }

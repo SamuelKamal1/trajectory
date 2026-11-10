@@ -7,6 +7,7 @@ import 'package:trajectory/features/Goals/data/database/goal_database.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+import 'package:trajectory/features/Goals/domain/domain.dart';
 
 void main() {
   late File databaseFile;
@@ -90,6 +91,56 @@ void main() {
     expect(
       cubit.state.errorMessage,
       contains('Unable to update daily actions'),
+    );
+  });
+
+  test('recalculates future actions after a goal edit', () async {
+    final today = DateTime.now();
+    final goal = Goal(
+      id: 'goal-1',
+      title: 'Read',
+      type: GoalType.quantitative,
+      startDate: today,
+      deadline: today.add(const Duration(days: 1)),
+      targetValue: 4,
+      unit: 'pages',
+    );
+    await goalRepository.saveGoal(goal);
+    await cubit.loadToday();
+    final todayDate = DateTime.utc(today.year, today.month, today.day);
+    final firstAction = cubit.state.actions.firstWhere(
+      (action) => action.actionDate == todayDate,
+    );
+    await cubit.completeAction(firstAction.id);
+    expect(
+      (await actionRepository.getById(firstAction.id))!.status,
+      DailyActionStatus.completed,
+    );
+
+    final updatedGoal = goal.copyWith(targetValue: 6, currentValue: 4);
+    await goalRepository.saveGoal(updatedGoal);
+    await cubit.recalculateGoal(updatedGoal);
+
+    final futureActions = await actionRepository.getForDateRange(
+      todayDate,
+      DateTime.utc(
+        today.add(const Duration(days: 1)).year,
+        today.add(const Duration(days: 1)).month,
+        today.add(const Duration(days: 1)).day,
+      ),
+    );
+    expect(
+      futureActions
+          .where((action) => action.status == DailyActionStatus.completed)
+          .length,
+      1,
+    );
+    expect(
+      futureActions
+          .where((action) => action.status == DailyActionStatus.planned)
+          .single
+          .plannedValue,
+      2,
     );
   });
 }

@@ -14,6 +14,12 @@ abstract interface class DailyActionRepository {
   Future<void> update(DailyAction action);
   Future<void> delete(String id);
   Future<int> generateMissing(Iterable<DailyAction> actions);
+  Future<void> replaceFuture(
+    String goalId,
+    DateTime fromDate,
+    Iterable<DailyAction> actions,
+  );
+  Future<int> markMissedBefore(DateTime date);
   Future<void> complete(String id, {DateTime? completedAt});
   Future<void> undo(String id);
   Future<void> skip(String id);
@@ -117,6 +123,53 @@ class SqliteDailyActionRepository implements DailyActionRepository {
       }
     });
     return inserted;
+  }
+
+  @override
+  Future<void> replaceFuture(
+    String goalId,
+    DateTime fromDate,
+    Iterable<DailyAction> actions,
+  ) async {
+    final database = await _db;
+    final normalizedDate = _calendarDate(fromDate);
+    await database.transaction((transaction) async {
+      await transaction.delete(
+        'daily_actions',
+        where: 'goal_id = ? AND action_date >= ? AND status != ?',
+        whereArgs: [goalId, _dateValue(normalizedDate), 'completed'],
+      );
+      for (final action in actions) {
+        if (action.actionDate.isBefore(normalizedDate)) {
+          continue;
+        }
+        final existing = await transaction.query(
+          'daily_actions',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [action.id],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await transaction.insert('daily_actions', action.toMap());
+        }
+      }
+    });
+  }
+
+  @override
+  Future<int> markMissedBefore(DateTime date) async {
+    final normalizedDate = _calendarDate(date);
+    final database = await _db;
+    return database.update(
+      'daily_actions',
+      {
+        'status': DailyActionStatus.missed.value,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'action_date < ? AND status = ?',
+      whereArgs: [_dateValue(normalizedDate), DailyActionStatus.planned.value],
+    );
   }
 
   @override

@@ -24,11 +24,16 @@ class SqliteGoalRepository implements GoalRepository {
 
   @override
   Future<void> saveGoal(Goal goal) async {
-    await (await _db).insert(
+    final database = await _db;
+    final changed = await database.update(
       'goals',
       goal.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      where: 'id = ?',
+      whereArgs: [goal.id],
     );
+    if (changed == 0) {
+      await database.insert('goals', goal.toMap());
+    }
   }
 
   @override

@@ -4,6 +4,7 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/edit_goal_bottom_sheet.dart';
@@ -45,14 +46,24 @@ class GoalsDetailsHeader extends StatelessWidget {
                       );
                       if (updatedGoal != null && context.mounted) {
                         await context.read<GoalCubit>().updateGoal(updatedGoal);
+                        if (context.mounted) {
+                          await context
+                              .read<DailyActionCubit>()
+                              .recalculateGoal(updatedGoal);
+                        }
                       }
                       if (updatedGoal == null || !context.mounted) {
                         return;
                       }
-                      final error = context
+                      final goalError = context
                           .read<GoalCubit>()
                           .state
                           .errorMessage;
+                      final actionError = context
+                          .read<DailyActionCubit>()
+                          .state
+                          .errorMessage;
+                      final error = goalError ?? actionError;
                       if (error == null) {
                         AppSnakbars.showSuccess(
                           context,
