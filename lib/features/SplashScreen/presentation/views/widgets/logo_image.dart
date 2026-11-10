@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/utils/image_cache.dart';
 
 class LogoImage extends StatelessWidget {
   const LogoImage({super.key});
@@ -10,7 +11,7 @@ class LogoImage extends StatelessWidget {
       height: 70,
       decoration: const BoxDecoration(
         image: DecorationImage(
-          image: AssetImage("assets/images/trajectory_logo.webp"),
+          image: AssetImage(AppImageCache.logoAsset),
           fit: BoxFit.contain,
         ),
         boxShadow: [

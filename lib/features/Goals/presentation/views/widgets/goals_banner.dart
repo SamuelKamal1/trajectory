@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/image_cache.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 
@@ -34,7 +35,7 @@ class GoalsBanner extends StatelessWidget {
           Image(
             width: imageSize,
             height: imageSize,
-            image: AssetImage('assets/images/goals.webp'),
+            image: AppImageCache.asset(AppImageCache.goalsAsset),
           ),
           const SizedBox(width: 20),
           Expanded(

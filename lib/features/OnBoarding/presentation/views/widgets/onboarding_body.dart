@@ -8,6 +8,7 @@ import 'package:trajectory/features/OnBoarding/presentation/bloc/onboarding_cubi
 import 'package:trajectory/features/OnBoarding/presentation/bloc/onboarding_state.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_next_button.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_screen.dart';
+import 'package:trajectory/core/utils/image_cache.dart';
 
 class OnBoardingBody extends StatefulWidget {
   const OnBoardingBody({super.key});
@@ -20,17 +21,17 @@ class _OnBoardingBodyState extends State<OnBoardingBody> {
   final PageController _controller = PageController();
   final List<OnBoardingModel> onboardingData = [
     OnBoardingModel(
-      imageUrl: 'assets/images/onboarding1.webp',
+      imageUrl: AppImageCache.onboardingAssets[0],
       title: 'Welcome to Trajectory',
       description: 'Your journey to success starts here.',
     ),
     OnBoardingModel(
-      imageUrl: 'assets/images/onboarding2.webp',
+      imageUrl: AppImageCache.onboardingAssets[1],
       title: 'Track Your Progress',
       description: 'Monitor your growth and achievements.',
     ),
     OnBoardingModel(
-      imageUrl: 'assets/images/onboarding3.webp',
+      imageUrl: AppImageCache.onboardingAssets[2],
       title: 'Achieve Your Goals',
       description: 'Set targets and reach new heights.',
     ),

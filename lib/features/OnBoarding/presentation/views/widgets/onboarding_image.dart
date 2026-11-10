@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/utils/image_cache.dart';
 import 'package:trajectory/features/OnBoarding/model/onboarding_model.dart';
 
 class OnBoardingImage extends StatefulWidget {
@@ -47,7 +48,7 @@ class _OnBoardingImageState extends State<OnBoardingImage>
       },
       animation: _animation,
       child: Image(
-        image: AssetImage(widget.onboardingData.imageUrl),
+        image: AppImageCache.asset(widget.onboardingData.imageUrl),
         height: MediaQuery.of(context).size.height * 0.4,
         width: MediaQuery.of(context).size.width * 0.8,
         fit: BoxFit.contain,
