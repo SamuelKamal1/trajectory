@@ -108,18 +108,14 @@ class SqliteDailyActionRepository implements DailyActionRepository {
     var inserted = 0;
     await database.transaction((transaction) async {
       for (final action in actions) {
-        final existing = await transaction.query(
+        final rowId = await transaction.insert(
           'daily_actions',
-          columns: ['id'],
-          where: 'goal_id = ? AND action_date = ?',
-          whereArgs: [action.goalId, _dateValue(action.actionDate)],
-          limit: 1,
+          action.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
         );
-        if (existing.isNotEmpty) {
-          continue;
+        if (rowId > 0) {
+          inserted++;
         }
-        await transaction.insert('daily_actions', action.toMap());
-        inserted++;
       }
     });
     return inserted;
@@ -143,16 +139,11 @@ class SqliteDailyActionRepository implements DailyActionRepository {
         if (action.actionDate.isBefore(normalizedDate)) {
           continue;
         }
-        final existing = await transaction.query(
+        await transaction.insert(
           'daily_actions',
-          columns: ['id'],
-          where: 'id = ?',
-          whereArgs: [action.id],
-          limit: 1,
+          action.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
         );
-        if (existing.isEmpty) {
-          await transaction.insert('daily_actions', action.toMap());
-        }
       }
     });
   }

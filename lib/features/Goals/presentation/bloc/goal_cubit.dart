@@ -10,11 +10,10 @@ class GoalCubit extends Cubit<GoalState> {
     GoalRepository? repository,
     DailyActionRepository? actionRepository,
     GoalPlanningService? planningService,
-  })
-    : _repository = repository ?? SqliteGoalRepository(),
-      _actionRepository = actionRepository ?? SqliteDailyActionRepository(),
-      _planningService = planningService ?? GoalPlanningService(),
-      super(const GoalState());
+  }) : _repository = repository ?? SqliteGoalRepository(),
+       _actionRepository = actionRepository ?? SqliteDailyActionRepository(),
+       _planningService = planningService ?? GoalPlanningService(),
+       super(const GoalState());
 
   final GoalRepository _repository;
   final DailyActionRepository _actionRepository;
@@ -27,8 +26,7 @@ class GoalCubit extends Cubit<GoalState> {
   Future<void> loadGoals() async {
     await _run(() async {
       var goals = await _repository.getGoals();
-      await _ensureRecurringTargets(goals);
-      goals = await _repository.getGoals();
+      goals = await _ensureRecurringTargets(goals);
       emit(
         state.copyWith(
           status: GoalStatusState.loaded,
@@ -85,21 +83,23 @@ class GoalCubit extends Cubit<GoalState> {
         goal.targetValue != null) {
       return goal;
     }
-    return goal.copyWith(
-      targetValue: goal.currentValue + plan.remainingAmount,
-    );
+    return goal.copyWith(targetValue: goal.currentValue + plan.remainingAmount);
   }
 
-  Future<void> _ensureRecurringTargets(List<Goal> goals) async {
+  Future<List<Goal>> _ensureRecurringTargets(List<Goal> goals) async {
+    final updatedGoals = [...goals];
     for (final goal in goals) {
       if (goal.type != GoalType.recurring || goal.targetValue != null) {
         continue;
       }
       final plan = _planIfSupported(goal);
       if (plan != null) {
-        await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
+        final updatedGoal = _goalWithPlanTarget(goal, plan);
+        await _repository.saveGoal(updatedGoal);
+        updatedGoals[updatedGoals.indexOf(goal)] = updatedGoal;
       }
     }
+    return updatedGoals;
   }
 
   GoalPlanningResult? _planIfSupported(Goal goal) {
@@ -136,9 +136,7 @@ class GoalCubit extends Cubit<GoalState> {
       throw ArgumentError('Quantitative goals require a unit');
     }
     if (endDate == null) {
-      throw ArgumentError(
-        'Quantitative goals require a deadline or end date',
-      );
+      throw ArgumentError('Quantitative goals require a deadline or end date');
     }
     if (goal.currentValue >= target) {
       return null;

@@ -31,8 +31,8 @@ class DailyActionCubit extends Cubit<DailyActionState> {
           firstDate = start;
         }
       }
-      await generateMissingActions();
-      await recoverMissedActions();
+      await generateMissingActions(goals: goals);
+      await recoverMissedActions(goals: goals);
       final actions = await _actionRepository.getForDateRange(firstDate, today);
       emit(
         state.copyWith(
@@ -68,10 +68,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     });
   }
 
-  Future<void> generateMissingActions() async {
-    final goals = await _goalRepository.getGoals();
+  Future<void> generateMissingActions({List<Goal>? goals}) async {
+    final loadedGoals = goals ?? await _goalRepository.getGoals();
     final actions = <DailyAction>[];
-    for (final goal in goals) {
+    for (final goal in loadedGoals) {
       final endDate = goal.deadline ?? goal.endDate;
       final target = goal.targetValue;
       final unit = goal.unit;
@@ -161,11 +161,11 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     });
   }
 
-  Future<void> recoverMissedActions() async {
+  Future<void> recoverMissedActions({List<Goal>? goals}) async {
     final today = _calendarDate(DateTime.now());
     await _actionRepository.markMissedBefore(today);
-    final goals = await _goalRepository.getGoals();
-    for (final goal in goals) {
+    final loadedGoals = goals ?? await _goalRepository.getGoals();
+    for (final goal in loadedGoals) {
       if (goal.type == GoalType.quantitative &&
           goal.targetValue != null &&
           goal.unit != null &&

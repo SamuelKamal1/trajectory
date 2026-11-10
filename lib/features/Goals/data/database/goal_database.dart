@@ -4,7 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class GoalDatabase {
   GoalDatabase({String? databasePath}) : _databasePath = databasePath;
 
-  static const int version = 2;
+  static const int version = 3;
   final String? _databasePath;
   Database? _database;
 
@@ -33,6 +33,9 @@ class GoalDatabase {
         onUpgrade: (database, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await _createDailyActionsTable(database);
+          }
+          if (oldVersion < 3) {
+            await _createIndexes(database);
           }
         },
       ),
@@ -88,5 +91,17 @@ class GoalDatabase {
         UNIQUE (goal_id, action_date)
       )
     ''');
+    await _createIndexes(database);
+  }
+
+  static Future<void> _createIndexes(Database database) async {
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS idx_daily_actions_date '
+      'ON daily_actions (action_date)',
+    );
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS idx_daily_actions_goal_date '
+      'ON daily_actions (goal_id, action_date)',
+    );
   }
 }
