@@ -21,8 +21,28 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   final GoalPlanningService _planningService;
 
   Future<void> loadToday() async {
-    final today = _calendarDate(DateTime.now());
-    await loadDateRange(today, today);
+    await _run(() async {
+      final today = _calendarDate(DateTime.now());
+      final goals = await _goalRepository.getGoals();
+      var firstDate = today;
+      for (final goal in goals) {
+        final start = _calendarDate(goal.startDate);
+        if (start.isBefore(firstDate)) {
+          firstDate = start;
+        }
+      }
+      await generateMissingActions();
+      final actions = await _actionRepository.getForDateRange(firstDate, today);
+      emit(
+        state.copyWith(
+          status: DailyActionStatusState.loaded,
+          actions: actions,
+          startDate: firstDate,
+          endDate: today,
+          clearError: true,
+        ),
+      );
+    });
   }
 
   Future<void> loadDateRange(DateTime startDate, DateTime endDate) async {
