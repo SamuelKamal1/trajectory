@@ -5,8 +5,6 @@ import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
-import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
-import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
@@ -48,14 +46,7 @@ class GoalsDetailsBody extends StatelessWidget {
                             const SizedBox(height: 20),
                             DateSectionWidget(goal: currentGoal),
                             const SizedBox(height: 20),
-                            BlocBuilder<DailyActionCubit, DailyActionState>(
-                              builder: (context, actionState) {
-                                return DetailsSummaryBox(
-                                  goal: currentGoal,
-                                  actions: actionState.actions,
-                                );
-                              },
-                            ),
+                            DetailsSummaryBox(goal: currentGoal),
                             const SizedBox(height: 20),
                             DetailsHeader(
                               icon: Icons.today_rounded,
