@@ -5,6 +5,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/active_goal
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_row.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 
@@ -23,7 +24,14 @@ class GoalsBody extends StatelessWidget {
             padding: padding,
             child: Column(
               children: [
-                GoalsHeaderText(onGoalAdded: context.read<GoalCubit>().addGoal),
+                GoalsHeaderText(
+                  onGoalAdded: (goal) async {
+                    await context.read<GoalCubit>().addGoal(goal);
+                    if (context.mounted) {
+                      await context.read<DailyActionCubit>().loadToday();
+                    }
+                  },
+                ),
                 GoalsFilterRow(
                   filters: filters,
                   selectedIndex: state.selectedFilter,

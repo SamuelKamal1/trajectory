@@ -32,7 +32,18 @@ class DailyActionsBody extends StatelessWidget {
               child: BlocBuilder<DailyActionCubit, DailyActionState>(
                 builder: (context, state) {
                   if (state.isLoading && state.actions.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
+                    return Center(
+                      child: SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 4,
+                          strokeCap: StrokeCap.round,
+                          color: primaryColor,
+                          backgroundColor: primaryColor.withValues(alpha: 0.15),
+                        ),
+                      ),
+                    );
                   }
                   if (state.status == DailyActionStatusState.failure &&
                       state.actions.isEmpty) {
@@ -48,9 +59,7 @@ class DailyActionsBody extends StatelessWidget {
 
                   final today = _calendarDate(DateTime.now());
                   final overdue = state.actions
-                      .where(
-                        (action) => action.actionDate.isBefore(today),
-                      )
+                      .where((action) => action.actionDate.isBefore(today))
                       .toList();
                   final todayActions = state.actions
                       .where((action) => !action.actionDate.isBefore(today))

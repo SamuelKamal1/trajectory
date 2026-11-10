@@ -8,7 +8,7 @@ import 'package:trajectory/features/Goals/data/models/models.dart';
 class GoalsHeaderText extends StatelessWidget {
   const GoalsHeaderText({super.key, this.onGoalAdded});
 
-  final ValueChanged<Goal>? onGoalAdded;
+  final Future<void> Function(Goal)? onGoalAdded;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +25,7 @@ class GoalsHeaderText extends StatelessWidget {
           onPressedAction: () async {
             final goal = await addGoalBottomSheet(context);
             if (goal != null) {
-              onGoalAdded?.call(goal);
+              await onGoalAdded?.call(goal);
             }
           },
           iconSize: 28,
