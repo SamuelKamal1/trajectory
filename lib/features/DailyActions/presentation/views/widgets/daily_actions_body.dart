@@ -259,6 +259,14 @@ class _DailyActionTile extends StatelessWidget {
             ),
             PopupMenuButton<_ActionMenu>(
               enabled: !isCompleted && !isSkipped,
+              color: Colors.white,
+              elevation: 8,
+              icon: const Icon(Icons.more_vert_rounded),
+              iconColor: primaryColor,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: EdgeInsets.zero,
               onSelected: (choice) {
                 if (choice == _ActionMenu.skip) {
                   final actionCubit = context.read<DailyActionCubit>();
@@ -268,10 +276,23 @@ class _DailyActionTile extends StatelessWidget {
                       .then((_) => goalCubit.loadGoals());
                 }
               },
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: _ActionMenu.skip,
-                  child: Text('Skip action'),
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Icon(Icons.skip_next_rounded, color: primaryColor),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Skip action',
+                        style: Styles.textStyle14.copyWith(
+                          color: secondaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

@@ -45,6 +45,39 @@ class GoalDateField extends StatelessWidget {
       initialDate: selectedDate ?? (firstDate.isAfter(now) ? firstDate : now),
       firstDate: firstDate,
       lastDate: DateTime(2100),
+      builder: (context, child) {
+        final theme = Theme.of(context);
+        return Theme(
+          data: theme.copyWith(
+            colorScheme: theme.colorScheme.copyWith(
+              primary: primaryColor,
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: secondaryColor,
+            ),
+            datePickerTheme: DatePickerThemeData(
+              backgroundColor: Colors.white,
+              headerBackgroundColor: primaryColor,
+              headerForegroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              todayBorder: BorderSide(color: primaryColor),
+              todayForegroundColor: WidgetStatePropertyAll(primaryColor),
+              todayBackgroundColor: WidgetStatePropertyAll(
+                primaryColor.withValues(alpha: 0.12),
+              ),
+              dayForegroundColor: WidgetStatePropertyAll(secondaryColor),
+              weekdayStyle: Styles.textStyle12.copyWith(
+                color: secondaryColor,
+                fontWeight: FontWeight.bold,
+              ),
+              yearStyle: Styles.textStyle14.copyWith(color: secondaryColor),
+            ),
+          ),
+          child: child!,
+        );
+      },
     );
 
     if (date != null) {
