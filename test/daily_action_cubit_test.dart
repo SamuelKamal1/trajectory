@@ -94,6 +94,27 @@ void main() {
     );
   });
 
+  test('removes deleted goals from the in-memory action state', () async {
+    final today = DateTime.now();
+    await goalRepository.saveGoal(
+      Goal(
+        id: 'goal-1',
+        title: 'Read',
+        type: GoalType.quantitative,
+        startDate: today,
+        deadline: today,
+        targetValue: 4,
+        unit: 'pages',
+      ),
+    );
+    await cubit.loadToday();
+    expect(cubit.state.actions, hasLength(1));
+
+    cubit.removeGoal('goal-1');
+
+    expect(cubit.state.actions, isEmpty);
+  });
+
   test('recalculates future actions after a goal edit', () async {
     final today = DateTime.now();
     final goal = Goal(

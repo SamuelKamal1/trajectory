@@ -21,8 +21,8 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     titleController.text = goal?.title ?? '';
     descriptionController.text = goal?.description ?? '';
     categoryController.text = goal?.category ?? '';
-    targetValueController.text = goal?.targetValue?.toString() ?? '';
-    currentValueController.text = '${goal?.currentValue ?? 0}';
+    targetValueController.text = goal?.targetValue?.round().toString() ?? '';
+    currentValueController.text = (goal?.currentValue ?? 0).round().toString();
     unitController.text = goal?.unit ?? '';
     frequencyController.text = goal?.frequency?.toString() ?? '';
     durationMinutesController.text = goal?.durationMinutes?.toString() ?? '';

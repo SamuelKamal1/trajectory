@@ -182,6 +182,20 @@ void main() {
     );
   });
 
+  test('allows a missed action to be completed and count progress', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.save(actions().first);
+    await actionRepository.markMissedBefore(DateTime.utc(2026, 1, 2));
+
+    await actionRepository.complete(actions().first.id);
+
+    expect(
+      (await actionRepository.getById(actions().first.id))!.status,
+      DailyActionStatus.completed,
+    );
+    expect((await goalRepository.getGoals()).single.currentValue, 1);
+  });
+
   test('saving an edited goal preserves its daily actions', () async {
     await goalRepository.saveGoal(goal());
     await actionRepository.save(actions().first);

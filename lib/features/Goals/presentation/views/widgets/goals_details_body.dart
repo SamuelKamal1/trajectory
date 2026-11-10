@@ -137,6 +137,7 @@ class GoalsDetailsBody extends StatelessWidget {
     }
     final state = context.read<GoalCubit>().state;
     if (state.status == GoalStatusState.loaded) {
+      context.read<DailyActionCubit>().removeGoal(goal.id);
       Navigator.of(context).pop();
     } else if (state.errorMessage != null) {
       AppSnakbars.showError(context, message: state.errorMessage!);
@@ -278,9 +279,10 @@ class _TodayActionTile extends StatelessWidget {
           ),
           if (canComplete)
             TextButton(
-              onPressed: () => isCompleted
-                  ? context.read<DailyActionCubit>().undoAction(action.id)
-                  : context.read<DailyActionCubit>().completeAction(action.id),
+              onPressed: () => _updateAction(
+                context,
+                undo: isCompleted,
+              ),
               child: Text(
                 isCompleted ? 'Undo' : 'Complete',
                 style: TextStyle(color: primaryColor),
@@ -289,8 +291,7 @@ class _TodayActionTile extends StatelessWidget {
           if (!isCompleted && !isSkipped)
             IconButton(
               tooltip: 'Skip action',
-              onPressed: () =>
-                  context.read<DailyActionCubit>().skipAction(action.id),
+              onPressed: () => _skipAction(context),
               icon: const Icon(Icons.skip_next_rounded),
               color: primaryColor,
             ),
@@ -299,10 +300,30 @@ class _TodayActionTile extends StatelessWidget {
     );
   }
 
+  Future<void> _updateAction(
+    BuildContext context, {
+    required bool undo,
+  }) async {
+    final actionCubit = context.read<DailyActionCubit>();
+    if (undo) {
+      await actionCubit.undoAction(action.id);
+    } else {
+      await actionCubit.completeAction(action.id);
+    }
+    if (context.mounted) {
+      await context.read<GoalCubit>().loadGoals();
+    }
+  }
+
+  Future<void> _skipAction(BuildContext context) async {
+    await context.read<DailyActionCubit>().skipAction(action.id);
+    if (context.mounted) {
+      await context.read<GoalCubit>().loadGoals();
+    }
+  }
+
   String _formatNumber(double value) {
-    return value == value.roundToDouble()
-        ? value.toInt().toString()
-        : value.toString();
+    return value.round().toString();
   }
 }
 
@@ -375,9 +396,7 @@ class _GoalDetailsCard extends StatelessWidget {
 
   String _formatDate(DateTime date) => '${date.year}-${date.month}-${date.day}';
 
-  String _formatNumber(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toString();
+  String _formatNumber(double value) => value.round().toString();
 }
 
 class _DetailItem {

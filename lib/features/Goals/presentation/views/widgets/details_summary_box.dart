@@ -84,7 +84,5 @@ class DetailsSummaryBox extends StatelessWidget {
     );
   }
 
-  String _formatNumber(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toString();
+  String _formatNumber(double value) => value.round().toString();
 }

@@ -193,8 +193,7 @@ class _DailyActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isCompleted = action.status == DailyActionStatus.completed;
     final isSkipped = action.status == DailyActionStatus.skipped;
-    final isMissed = action.status == DailyActionStatus.missed;
-    final canComplete = !isSkipped && !isMissed;
+    final canComplete = !isSkipped;
     final statusColor = isOverdue ? Colors.orange.shade800 : primaryColor;
 
     return Container(
@@ -322,7 +321,5 @@ DateTime _calendarDate(DateTime value) {
 }
 
 String _formatValue(double value) {
-  return value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toStringAsFixed(2);
+  return value.round().toString();
 }

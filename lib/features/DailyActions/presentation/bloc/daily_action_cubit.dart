@@ -119,6 +119,13 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     });
   }
 
+  void removeGoal(String goalId) {
+    final remaining = state.actions
+        .where((action) => action.goalId != goalId)
+        .toList(growable: false);
+    emit(state.copyWith(actions: remaining));
+  }
+
   Future<void> recalculateFutureActions() async {
     await _run(() async {
       final goals = await _goalRepository.getGoals();
