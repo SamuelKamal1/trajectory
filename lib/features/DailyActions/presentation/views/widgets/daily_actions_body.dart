@@ -226,13 +226,15 @@ class _DailyActionTile extends StatelessWidget {
             Checkbox(
               value: isCompleted,
               onChanged: canComplete
-                  ? (_) {
+                  ? (_) async {
                       final cubit = context.read<DailyActionCubit>();
+                      final goalCubit = context.read<GoalCubit>();
                       if (isCompleted) {
-                        cubit.undoAction(action.id);
+                        await cubit.undoAction(action.id);
                       } else {
-                        cubit.completeAction(action.id);
+                        await cubit.completeAction(action.id);
                       }
+                      await goalCubit.loadGoals();
                     }
                   : null,
               shape: const CircleBorder(),
@@ -242,7 +244,11 @@ class _DailyActionTile extends StatelessWidget {
               enabled: !isCompleted && !isSkipped,
               onSelected: (choice) {
                 if (choice == _ActionMenu.skip) {
-                  context.read<DailyActionCubit>().skipAction(action.id);
+                  final actionCubit = context.read<DailyActionCubit>();
+                  final goalCubit = context.read<GoalCubit>();
+                  actionCubit
+                      .skipAction(action.id)
+                      .then((_) => goalCubit.loadGoals());
                 }
               },
               itemBuilder: (context) => const [

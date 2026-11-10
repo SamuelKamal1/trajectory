@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 
 class ActiveGoalsTile extends StatelessWidget {
   const ActiveGoalsTile({super.key, required this.goal});
@@ -16,6 +17,7 @@ class ActiveGoalsTile extends StatelessWidget {
     final deadline = currentGoal.deadline;
     final isCompleted = currentGoal.isCompleted;
     final progressColor = primaryColor;
+    final scheduleStatus = GoalState().scheduleStatus(currentGoal);
 
     return Row(
       children: [
@@ -52,14 +54,13 @@ class ActiveGoalsTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (isCompleted)
-                    Text(
-                      'Completed',
-                      style: Styles.textStyle12.copyWith(
-                        color: primaryColor,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Text(
+                    scheduleStatus.label,
+                    style: Styles.textStyle12.copyWith(
+                      color: _statusColor(scheduleStatus),
+                      fontWeight: FontWeight.bold,
                     ),
+                  ),
                 ],
               ),
               const SizedBox(height: 5),
@@ -103,4 +104,16 @@ class ActiveGoalsTile extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) => '${date.year}-${date.month}-${date.day}';
+
+  Color _statusColor(GoalScheduleStatus status) {
+    switch (status) {
+      case GoalScheduleStatus.completed:
+      case GoalScheduleStatus.onTrack:
+        return primaryColor;
+      case GoalScheduleStatus.atRisk:
+        return Colors.orange.shade800;
+      case GoalScheduleStatus.offTrack:
+        return Colors.red.shade700;
+    }
+  }
 }
