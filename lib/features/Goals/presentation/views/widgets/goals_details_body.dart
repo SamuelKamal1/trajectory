@@ -5,6 +5,9 @@ import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
+import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
@@ -50,11 +53,20 @@ class GoalsDetailsBody extends StatelessWidget {
                             const SizedBox(height: 20),
                             DetailsHeader(
                               icon: Icons.today_rounded,
-                              title: "Today's Action",
+                              title: "Today's Actions",
                               iconColor: primaryColor,
                             ),
                             const SizedBox(height: 10),
-                            _GoalActionCard(goal: currentGoal),
+                            BlocBuilder<DailyActionCubit, DailyActionState>(
+                              builder: (context, actionState) {
+                                return _TodayGoalActions(
+                                  goal: currentGoal,
+                                  actions: actionState.actions,
+                                  isLoading: actionState.isLoading,
+                                  errorMessage: actionState.errorMessage,
+                                );
+                              },
+                            ),
                             const SizedBox(height: 20),
                             DetailsHeader(
                               icon: Icons.info_outline_rounded,
@@ -169,83 +181,128 @@ class _MissingGoalMessage extends StatelessWidget {
   }
 }
 
-class _GoalActionCard extends StatelessWidget {
-  const _GoalActionCard({required this.goal});
+class _TodayGoalActions extends StatelessWidget {
+  const _TodayGoalActions({
+    required this.goal,
+    required this.actions,
+    required this.isLoading,
+    this.errorMessage,
+  });
 
   final Goal goal;
+  final List<DailyAction> actions;
+  final bool isLoading;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
-    final action = goal.type == GoalType.quantitative
-        ? 'Log progress in ${goal.unit ?? 'units'}'
-        : 'Complete today’s habit session';
+    final today = DateTime.now();
+    final todayActions = actions
+        .where(
+          (action) =>
+              action.goalId == goal.id &&
+              action.actionDate.year == today.year &&
+              action.actionDate.month == today.month &&
+              action.actionDate.day == today.day,
+        )
+        .toList();
+
+    if (isLoading && todayActions.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (errorMessage != null && todayActions.isEmpty) {
+      return _TodayActionMessage(text: errorMessage!);
+    }
+    if (todayActions.isEmpty) {
+      return const _TodayActionMessage(text: 'No action planned for today.');
+    }
+
+    return Column(
+      children: todayActions
+          .map((action) => _TodayActionTile(action: action))
+          .toList(),
+    );
+  }
+}
+
+class _TodayActionMessage extends StatelessWidget {
+  const _TodayActionMessage({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: primaryColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text, style: Styles.textStyle14),
+    );
+  }
+}
+
+class _TodayActionTile extends StatelessWidget {
+  const _TodayActionTile({required this.action});
+
+  final DailyAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCompleted = action.status == DailyActionStatus.completed;
+    final isSkipped = action.status == DailyActionStatus.skipped;
+    final canComplete = !isSkipped;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: primaryColor.withValues(alpha: 0.1),
+        color: primaryColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
-          Icon(Icons.play_circle_outline_rounded, color: primaryColor),
+          Icon(
+            isCompleted ? Icons.check_circle : Icons.play_circle_outline,
+            color: isCompleted ? Colors.green : primaryColor,
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Text(action)),
-          if (goal.type == GoalType.quantitative)
-            TextButton(
-              onPressed: () => _updateProgress(context, goal),
-              child: Text('Log', style: TextStyle(color: primaryColor)),
-            ),
-          TextButton(
-            onPressed: () => _toggleStatus(context, goal),
+          Expanded(
             child: Text(
-              goal.isCompleted ? 'Reopen' : 'Complete',
-              style: TextStyle(color: primaryColor),
+              '${_formatNumber(action.plannedValue)} ${action.unit}',
+              style: Styles.textStyle14,
             ),
           ),
+          if (canComplete)
+            TextButton(
+              onPressed: () => isCompleted
+                  ? context.read<DailyActionCubit>().undoAction(action.id)
+                  : context.read<DailyActionCubit>().completeAction(action.id),
+              child: Text(
+                isCompleted ? 'Undo' : 'Complete',
+                style: TextStyle(color: primaryColor),
+              ),
+            ),
+          if (!isCompleted && !isSkipped)
+            IconButton(
+              tooltip: 'Skip action',
+              onPressed: () =>
+                  context.read<DailyActionCubit>().skipAction(action.id),
+              icon: const Icon(Icons.skip_next_rounded),
+              color: primaryColor,
+            ),
         ],
       ),
     );
   }
 
-  Future<void> _updateProgress(BuildContext context, Goal goal) async {
-    final value = await showUpdateProgressDialog(context, goal);
-    if (value == null || !context.mounted) {
-      return;
-    }
-    await context.read<GoalCubit>().updateProgress(goal.id, value);
-    if (!context.mounted) {
-      return;
-    }
-    final state = context.read<GoalCubit>().state;
-    if (state.errorMessage == null) {
-      AppSnakbars.showSuccess(
-        context,
-        message: 'Progress Updated Successfully',
-      );
-    } else {
-      AppSnakbars.showError(context, message: state.errorMessage!);
-    }
-  }
-
-  Future<void> _toggleStatus(BuildContext context, Goal goal) async {
-    final status = goal.isCompleted ? GoalStatus.active : GoalStatus.completed;
-    await context.read<GoalCubit>().updateStatus(goal.id, status);
-    if (!context.mounted) {
-      return;
-    }
-    final error = context.read<GoalCubit>().state.errorMessage;
-    if (error == null) {
-      AppSnakbars.showSuccess(
-        context,
-        message: status == GoalStatus.completed
-            ? 'Goal Completed Successfully'
-            : 'Goal Reopened Successfully',
-      );
-    } else {
-      AppSnakbars.showError(context, message: error);
-    }
+  String _formatNumber(double value) {
+    return value == value.roundToDouble()
+        ? value.toInt().toString()
+        : value.toString();
   }
 }
 
