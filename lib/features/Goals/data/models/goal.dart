@@ -43,6 +43,13 @@ class Goal {
         'Current value cannot be negative',
       );
     }
+    if (target != null && currentValue > target) {
+      throw ArgumentError.value(
+        currentValue,
+        'currentValue',
+        'Current value cannot exceed the target value',
+      );
+    }
     if (type == GoalType.quantitative &&
         (targetValue == null || targetValue! <= 0)) {
       throw ArgumentError(

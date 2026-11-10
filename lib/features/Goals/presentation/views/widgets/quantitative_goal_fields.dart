@@ -32,7 +32,7 @@ class QuantitativeGoalFields extends StatelessWidget {
           initialValue: '0',
           keyboardType: TextInputType.number,
           controller: viewModel.currentValueController,
-          validator: (value) => _nonNegativeNumber(value, 'Current value'),
+          validator: (value) => _currentValue(value, viewModel),
         ),
         GoalDateField(
           label: 'Start Date',
@@ -42,7 +42,7 @@ class QuantitativeGoalFields extends StatelessWidget {
         ),
         GoalDateField(
           label: 'Deadline',
-          isRequired: false,
+          isRequired: true,
           selectedDate: viewModel.deadline,
           firstDate: viewModel.startDate,
           onChanged: viewModel.setDeadline,
@@ -63,5 +63,20 @@ class QuantitativeGoalFields extends StatelessWidget {
     return number == null || number < 0
         ? '$label must be zero or greater'
         : null;
+  }
+
+  String? _currentValue(String? value, GoalFormCubit viewModel) {
+    final error = _nonNegativeNumber(value, 'Current value');
+    if (error != null) {
+      return error;
+    }
+    final current = double.parse(value!.trim());
+    final target = double.tryParse(
+      viewModel.targetValueController.text.trim(),
+    );
+    if (target != null && current > target) {
+      return 'Current value cannot exceed the target value';
+    }
+    return null;
   }
 }

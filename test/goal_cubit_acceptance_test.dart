@@ -1,0 +1,95 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:trajectory/features/Goals/data/database/goal_database.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
+import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+
+void main() {
+  late File databaseFile;
+  late GoalDatabase database;
+  late GoalCubit cubit;
+
+  setUp(() {
+    databaseFile = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}'
+      'trajectory-goal-cubit-${DateTime.now().microsecondsSinceEpoch}.db',
+    );
+    database = GoalDatabase(databasePath: databaseFile.path);
+    cubit = GoalCubit(
+      repository: SqliteGoalRepository(database: database),
+      actionRepository: SqliteDailyActionRepository(database: database),
+    );
+  });
+
+  tearDown(() async {
+    await cubit.close();
+    await database.close();
+    if (databaseFile.existsSync()) {
+      await databaseFile.delete();
+    }
+  });
+
+  test('generates persisted actions when a quantitative goal is saved', () async {
+    final start = DateTime.now();
+    await cubit.addGoal(
+      Goal(
+        id: 'goal-1',
+        title: 'Read',
+        type: GoalType.quantitative,
+        startDate: start,
+        deadline: start.add(const Duration(days: 2)),
+        targetValue: 9,
+        unit: 'pages',
+      ),
+    );
+
+    final actions = await SqliteDailyActionRepository(
+      database: database,
+    ).getForDateRange(start, start.add(const Duration(days: 2)));
+
+    expect(cubit.state.errorMessage, isNull);
+    expect(actions, hasLength(3));
+    expect(
+      actions.fold<double>(0, (sum, action) => sum + action.plannedValue),
+      9,
+    );
+  });
+
+  test('rejects current progress above the target before saving', () {
+    expect(
+      () => Goal(
+        id: 'goal-1',
+        title: 'Read',
+        type: GoalType.quantitative,
+        startDate: DateTime.now(),
+        deadline: DateTime.now().add(const Duration(days: 1)),
+        targetValue: 5,
+        currentValue: 6,
+        unit: 'pages',
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('reports a missing quantitative schedule without saving the goal', () async {
+    await cubit.addGoal(
+      Goal(
+        id: 'goal-1',
+        title: 'Read',
+        type: GoalType.quantitative,
+        startDate: DateTime.now(),
+        targetValue: 5,
+        unit: 'pages',
+      ),
+    );
+
+    expect(cubit.state.errorMessage, contains('deadline or end date'));
+    expect(
+      await SqliteGoalRepository(database: database).getGoals(),
+      isEmpty,
+    );
+  });
+}

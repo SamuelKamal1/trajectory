@@ -119,6 +119,7 @@ class _ActionSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = state.actions.length;
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
           child: Text(
