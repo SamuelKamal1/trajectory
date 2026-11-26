@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
 import 'package:trajectory/core/utils/date_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/welcome_widget.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 void main() {
   test('all twelve header month abbreviations are exactly three letters', () {
@@ -65,7 +65,7 @@ void main() {
         builder: (context, value, child) => MaterialApp(
           locale: value,
           supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: const Scaffold(body: WelcomeWidget()),
         ),
       ),

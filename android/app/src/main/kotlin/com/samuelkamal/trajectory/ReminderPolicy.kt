@@ -1,4 +1,4 @@
-﻿package com.samuelkamal.trajectory
+package com.samuelkamal.trajectory
 
 import java.time.ZonedDateTime
 

@@ -122,6 +122,39 @@ void main() {
       ]) {
         await shiftColumn('daily_actions', col);
       }
+      // The app never moves an action's date: it marks the old row and
+      // plans a new one, so a row id always embeds its own action date.
+      // Keep that invariant after the simulated shift, otherwise the next
+      // replan's deterministic ids collide with the stale ids and
+      // insertRegeneratedAction drops the new rows as duplicates.
+      final db = await database.database;
+      final idRows = await db.query(
+        'daily_actions',
+        columns: ['rowid', 'id', 'action_date'],
+      );
+      // Two passes via a temp prefix so renamed ids cannot collide.
+      for (final row in idRows) {
+        await db.update(
+          'daily_actions',
+          {'id': 'tmp/${row['rowid']}'},
+          where: 'rowid = ?',
+          whereArgs: [row['rowid']],
+        );
+      }
+      for (final row in idRows) {
+        final id = row['id'] as String;
+        final date = (row['action_date'] as String).substring(0, 10);
+        final newId = id.replaceFirst(
+          RegExp(r'\d{4}-\d{2}-\d{2}'),
+          date,
+        );
+        await db.update(
+          'daily_actions',
+          {'id': newId},
+          where: 'rowid = ?',
+          whereArgs: [row['rowid']],
+        );
+      }
       await shiftColumn('progress_adjustments', 'created_at');
     }
 
@@ -204,6 +237,9 @@ void main() {
     )) {
       bug('Day 1: completed reading action not reflected in today list state');
     }
+    // The real screen path reloads goals after completing an action
+    // (daily_actions_body.dart), so do the same before reading progress.
+    await goalCubit.loadGoals();
     final g1 = goalCubit.state.goals.firstWhere((g) => g.id == 'g-read');
     note('Day 1 g-read currentValue=${g1.currentValue} after one completion');
     if (g1.currentValue <= 0) {
@@ -254,13 +290,17 @@ void main() {
       }
     }
 
-    // Undo yesterday's skipped workout.
+    // Undo yesterday's skipped workout. Restoring a past-dated action
+    // lands on 'missed' (the rollover immediately re-marks it), which is
+    // the documented habit behavior: a missed habit action stays on its
+    // date and is still completable. Only 'skipped' would be wrong.
     if (skippedGymId != null) {
       await actionCubit.undoSkip(skippedGymId);
       final restored = await actionRepository.getById(skippedGymId);
       note('Day 2 undo-skip on habit: status=${restored?.status.name}');
-      if (restored?.status != DailyActionStatus.planned) {
-        bug('Day 2: undo-skip did not restore the action to planned');
+      if (restored?.status != DailyActionStatus.planned &&
+          restored?.status != DailyActionStatus.missed) {
+        bug('Day 2: undo-skip did not restore the action');
       }
     }
 

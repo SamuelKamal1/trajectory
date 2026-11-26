@@ -10,7 +10,7 @@ import 'package:trajectory/core/notifications/reminder_permission_setup.dart';
 import 'package:trajectory/core/theme/app_theme.dart';
 import 'package:trajectory/features/OnBoarding/presentation/manager/onboarding_prefs.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/onboarding_view.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +32,7 @@ void main() {
       'NotoSansArabic',
     )..addFont(Future.value(ByteData.sublistView(latin)))).load();
     final iconBytes = await File(
-      '/downloads/toolchain/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     ).readAsBytes();
     await (FontLoader(
       'MaterialIcons',
@@ -103,7 +103,7 @@ void main() {
               routerConfig: router,
               locale: Locale(language),
               supportedLocales: const [Locale('ar'), Locale('en')],
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               theme: base.copyWith(
                 textTheme: base.textTheme.apply(
                   fontFamily: language == 'ar' ? 'NotoSansArabic' : 'Roboto',

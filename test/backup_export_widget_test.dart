@@ -11,6 +11,7 @@ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Settings/presentation/views/widgets/backup_settings_section.dart';
 import 'package:trajectory/l10n/app_localizations.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 class FakeBackup extends BackupService {
   String? imported;
@@ -90,7 +91,7 @@ void main() {
         ],
         child: MaterialApp(
           locale: Locale(locale),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(

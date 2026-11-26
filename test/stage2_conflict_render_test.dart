@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
 import 'package:trajectory/core/theme/theme_cubit.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
 import 'package:trajectory/features/Goals/data/database/goal_database.dart';
@@ -14,6 +13,7 @@ import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -77,7 +77,7 @@ void main() {
         child: MaterialApp(
           locale: const Locale('ar'),
           supportedLocales: LocaleCubit.supported,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: const Scaffold(body: DailyActionsBody()),
         ),
       ),

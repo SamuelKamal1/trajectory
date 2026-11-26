@@ -15,7 +15,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/date_sectio
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_summary_box.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/welcome_widget.dart';
 import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 void main() {
   setUpAll(() async {
@@ -49,7 +49,7 @@ void main() {
       MaterialApp(
         locale: const Locale('ar'),
         supportedLocales: LocaleCubit.supported,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: Scaffold(
           body: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(textScale)),

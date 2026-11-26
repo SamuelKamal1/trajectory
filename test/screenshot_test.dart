@@ -29,7 +29,6 @@ import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
 import 'package:trajectory/core/theme/app_theme.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
 import 'package:trajectory/core/theme/theme_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +47,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_detai
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_dialogs.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/home_body.dart';
 import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 const _screenshots = bool.fromEnvironment('SCREENSHOTS');
 
@@ -218,7 +218,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: locale,
             supportedLocales: LocaleCubit.supported,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             theme: dark
                 ? AppTheme.dark().copyWith(
                     textTheme: AppTheme.dark().textTheme.apply(

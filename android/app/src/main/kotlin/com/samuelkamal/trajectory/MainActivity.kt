@@ -1,4 +1,4 @@
-﻿package com.samuelkamal.trajectory
+package com.samuelkamal.trajectory
 
 import android.Manifest
 import android.content.pm.PackageManager

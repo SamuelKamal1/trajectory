@@ -19,7 +19,6 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
 import 'package:trajectory/core/theme/app_theme.dart';
 import 'package:trajectory/core/theme/theme_cubit.dart';
-import 'package:trajectory/l10n/app_localizations.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
 import 'package:trajectory/features/Goals/data/database/goal_database.dart';
@@ -32,6 +31,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_body.
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/home_body.dart';
 import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 const _screenshots = bool.fromEnvironment('SCREENSHOTS');
 
@@ -48,8 +48,8 @@ void main() {
     final arabic = await File('test/fonts/NotoSansArabic.ttf').readAsBytes();
     // The real MaterialIcons font, otherwise every Icon renders as a box.
     final materialIcons = await File(
-      '/downloads/toolchain/flutter/bin/cache/artifacts/material_fonts/'
-      'MaterialIcons-Regular.otf',
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/'
+      'material_fonts/MaterialIcons-Regular.otf',
     ).readAsBytes();
     await (FontLoader('Roboto')
           ..addFont(Future.value(ByteData.sublistView(roboto))))
@@ -268,7 +268,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: const Locale('en'),
             supportedLocales: LocaleCubit.supported,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             theme: AppTheme.light().copyWith(
               textTheme: AppTheme.light().textTheme.apply(
                 fontFamily: 'Roboto',

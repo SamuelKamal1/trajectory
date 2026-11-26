@@ -15,6 +15,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/home_body.dart';
 import 'package:trajectory/features/Home/presentation/views/widgets/overall_text_widget.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,7 +79,7 @@ void main() {
         child: MaterialApp(
           locale: const Locale('ar'),
           supportedLocales: LocaleCubit.supported,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: const Scaffold(body: HomeBody()),
         ),
       ),
@@ -151,7 +152,7 @@ void main() {
         child: MaterialApp(
           locale: const Locale('ar'),
           supportedLocales: LocaleCubit.supported,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: const Scaffold(body: HomeBody()),
         ),
       ),
