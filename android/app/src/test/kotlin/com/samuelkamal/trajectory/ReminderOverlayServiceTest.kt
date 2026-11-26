@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -57,3 +57,4 @@ class ReminderOverlayServiceTest {
   controller.destroy();file.delete()
  }
 }
+

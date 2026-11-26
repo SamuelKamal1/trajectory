@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import android.app.*
 import android.content.*
@@ -45,9 +45,9 @@ class ReminderOverlayService : Service() {
         val open=PendingIntent.getActivity(this,2112,packageManager.getLaunchIntentForPackage(packageName),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder=if(Build.VERSION.SDK_INT>=26) Notification.Builder(this,"overlay_service_v2") else Notification.Builder(this)
         val notification=builder.setSmallIcon(R.drawable.ic_stat_notify).setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.notification_large)).setContentTitle("Trajectory")
-            .setContentText(if(ar) "تذكير منتظر: يظهر عند فتح القفل. إيقاف لإغلاقه." else "Pending reminder: shown when unlocked. Stop to dismiss.")
+            .setContentText(if(ar) "ØªØ°ÙƒÙŠØ± Ù…Ù†ØªØ¸Ø±: ÙŠØ¸Ù‡Ø± Ø¹Ù†Ø¯ ÙØªØ­ Ø§Ù„Ù‚ÙÙ„. Ø¥ÙŠÙ‚Ø§Ù Ù„Ø¥ØºÙ„Ø§Ù‚Ù‡." else "Pending reminder: shown when unlocked. Stop to dismiss.")
             .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null,if(ar) "إيقاف" else "Stop",stop).build()).build()
+            .addAction(Notification.Action.Builder(null,if(ar) "Ø¥ÙŠÙ‚Ø§Ù" else "Stop",stop).build()).build()
         if(Build.VERSION.SDK_INT>=34) startForeground(2110,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(2110,notification)
         if(intent?.action=="close") {finishSession();return START_NOT_STICKY}
         if(!receiverRegistered) {
@@ -92,3 +92,4 @@ class ReminderOverlayService : Service() {
     private fun removePopup(){popup?.let {try{(getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it)}catch(_:Exception){}};popup=null}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);removePopup();if(receiverRegistered){try{unregisterReceiver(screenReceiver)}catch(_:Exception){}};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
+

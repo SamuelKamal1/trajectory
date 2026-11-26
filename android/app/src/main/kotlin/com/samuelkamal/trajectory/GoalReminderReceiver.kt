@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import android.Manifest
 import android.app.*
@@ -12,7 +12,7 @@ import java.time.*
 class GoalReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if(intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) prefs(context).edit().remove("last_slot").apply()
-        if (intent.action == "com.example.trajectory.GOAL_REMINDER") {
+        if (intent.action == "com.samuelkamal.trajectory.GOAL_REMINDER") {
             val p = prefs(context)
             val slot = intent.getLongExtra("slot", 0)
             if (slot > p.getLong("last_slot", -1)) {
@@ -23,7 +23,7 @@ class GoalReminderReceiver : BroadcastReceiver() {
         schedule(context)
     }
     companion object {
-        private const val ACTION = "com.example.trajectory.GOAL_REMINDER"
+        private const val ACTION = "com.samuelkamal.trajectory.GOAL_REMINDER"
         private fun prefs(c: Context) = c.getSharedPreferences("goal_reminders", Context.MODE_PRIVATE)
         private fun operation(c: Context, backup: Boolean = false, slot: Long = 0): PendingIntent = PendingIntent.getBroadcast(c, if(backup) 2108 else 2107,
             Intent(c, GoalReminderReceiver::class.java).setAction(ACTION).putExtra("slot",slot), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -82,17 +82,17 @@ class GoalReminderReceiver : BroadcastReceiver() {
                             val number = if (amount % 1.0 == 0.0) amount.toLong().toString() else String.format(java.util.Locale.US,"%.2f",amount)
                             val unitKey=unit.trim().lowercase()
                             val names=when(unitKey){
-                                "page","pages","صفحة","صفحات" -> listOf("page","pages","صفحة","صفحات")
-                                "question","questions","سؤال","أسئلة" -> listOf("question","questions","سؤال","أسئلة")
-                                "session","sessions" -> listOf("session","sessions","جلسة","جلسات")
-                                "lesson","lessons","درس","دروس" -> listOf("lesson","lessons","درس","دروس")
-                                "exercise","exercises","تمرين","تمارين" -> listOf("exercise","exercises","تمرين","تمارين")
-                                "chapter","chapters","فصل","فصول" -> listOf("chapter","chapters","فصل","فصول")
-                                "word","words","كلمة","كلمات" -> listOf("word","words","كلمة","كلمات")
+                                "page","pages","ØµÙØ­Ø©","ØµÙØ­Ø§Øª" -> listOf("page","pages","ØµÙØ­Ø©","ØµÙØ­Ø§Øª")
+                                "question","questions","Ø³Ø¤Ø§Ù„","Ø£Ø³Ø¦Ù„Ø©" -> listOf("question","questions","Ø³Ø¤Ø§Ù„","Ø£Ø³Ø¦Ù„Ø©")
+                                "session","sessions" -> listOf("session","sessions","Ø¬Ù„Ø³Ø©","Ø¬Ù„Ø³Ø§Øª")
+                                "lesson","lessons","Ø¯Ø±Ø³","Ø¯Ø±ÙˆØ³" -> listOf("lesson","lessons","Ø¯Ø±Ø³","Ø¯Ø±ÙˆØ³")
+                                "exercise","exercises","ØªÙ…Ø±ÙŠÙ†","ØªÙ…Ø§Ø±ÙŠÙ†" -> listOf("exercise","exercises","ØªÙ…Ø±ÙŠÙ†","ØªÙ…Ø§Ø±ÙŠÙ†")
+                                "chapter","chapters","ÙØµÙ„","ÙØµÙˆÙ„" -> listOf("chapter","chapters","ÙØµÙ„","ÙØµÙˆÙ„")
+                                "word","words","ÙƒÙ„Ù…Ø©","ÙƒÙ„Ù…Ø§Øª" -> listOf("word","words","ÙƒÙ„Ù…Ø©","ÙƒÙ„Ù…Ø§Øª")
                                 else -> null
                             }
                             val displayUnit=names?.get(if(ar) {if(amount>=3 && amount<=10 && amount%1.0==0.0) 3 else 2} else {if(amount==1.0) 0 else 1}) ?: unit
-                            val text = if (ar) "إجراءات اليوم المتبقية: $count، الكمية: $number $displayUnit" else "$count ${if(count==1) "action" else "actions"} left today: $number $displayUnit"
+                            val text = if (ar) "Ø¥Ø¬Ø±Ø§Ø¡Ø§Øª Ø§Ù„ÙŠÙˆÙ… Ø§Ù„Ù…ØªØ¨Ù‚ÙŠØ©: $countØŒ Ø§Ù„ÙƒÙ…ÙŠØ©: $number $displayUnit" else "$count ${if(count==1) "action" else "actions"} left today: $number $displayUnit"
                             val open = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,"goal_actions_v2") else Notification.Builder(c)
                             manager.notify(rows.getString(0), 2107, builder.setSmallIcon(R.drawable.ic_stat_notify).setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.notification_large)).setContentTitle(title)
@@ -111,3 +111,4 @@ class GoalReminderReceiver : BroadcastReceiver() {
         }
     }
 }
+

@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import java.time.ZonedDateTime
 
@@ -24,3 +24,4 @@ object ReminderPolicy {
     fun inWindow(now: ZonedDateTime, start: Int, end: Int): Boolean = (now.hour * 60 + now.minute) in start..end
     const val OUTSTANDING_SQL = "SELECT g.id,g.title,COUNT(*),SUM(a.planned_value-a.completed_value),a.unit FROM daily_actions a JOIN goals g ON g.id=a.goal_id WHERE a.action_date=? AND a.status IN ('planned','missed') AND g.status='active' AND g.needs_review=0 GROUP BY g.id,g.title,a.unit"
 }
+

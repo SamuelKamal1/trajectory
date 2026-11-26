@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.ZonedDateTime
@@ -40,3 +40,4 @@ class ReminderPolicyTest {
     }
 
 }
+

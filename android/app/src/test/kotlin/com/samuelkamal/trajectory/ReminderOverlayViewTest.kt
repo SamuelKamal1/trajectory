@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import android.app.Application
 import android.graphics.Bitmap
@@ -48,3 +48,4 @@ class ReminderOverlayViewTest {
   }
  }
 }
+

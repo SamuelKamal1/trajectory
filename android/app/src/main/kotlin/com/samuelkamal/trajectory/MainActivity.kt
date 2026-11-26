@@ -1,4 +1,4 @@
-package com.example.trajectory
+﻿package com.samuelkamal.trajectory
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -101,3 +101,4 @@ class MainActivity : FlutterActivity() {
         }
     }
 }
+
