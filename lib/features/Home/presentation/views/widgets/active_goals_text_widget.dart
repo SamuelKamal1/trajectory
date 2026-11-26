@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/app_router.dart';
@@ -11,17 +12,26 @@ class ActiveGoalsText extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text('Active Goals', style: Styles.textStyle18),
-        const Spacer(),
+        Flexible(
+          child: Text(
+            context.l10n.activeGoals,
+            style: Styles.textStyle18(context),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         TextButton(
           onPressed: () {
             context.go(AppRouter.kGoals);
           },
           style: TextButton.styleFrom(
             foregroundColor: primaryColor,
-            textStyle: Styles.textStyle16,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
-          child: const Text('See All'),
+          child: Text(
+            context.l10n.seeAll,
+            style: Styles.textStyle16(context).copyWith(color: primaryColor),
+          ),
         ),
       ],
     );

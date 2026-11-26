@@ -9,6 +9,11 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 
+DateTime fixtureToday() {
+  final now = DateTime.now();
+  return DateTime.utc(now.year, now.month, now.day);
+}
+
 void main() {
   late InMemoryGoalRepository goalRepository;
   late InMemoryDailyActionRepository actionRepository;
@@ -23,8 +28,8 @@ void main() {
         id: 'goal-1',
         title: 'Read today',
         type: GoalType.quantitative,
-        startDate: DateTime.now(),
-        deadline: DateTime.now(),
+        startDate: fixtureToday(),
+        deadline: fixtureToday(),
         targetValue: 4,
         unit: 'pages',
       ),
@@ -97,6 +102,17 @@ class InMemoryGoalRepository implements GoalRepository {
 }
 
 class InMemoryDailyActionRepository implements DailyActionRepository {
+  @override
+  Future<List<DailyAction>> getForGoal(String goalId) async {
+    final all = await getForDateRange(DateTime.utc(2000), DateTime.utc(2100));
+    return all.where((action) => action.goalId == goalId).toList();
+  }
+
+  @override
+  Future<int> deleteForGoal(String goalId) async {
+    throw UnimplementedError('Not needed by these tests');
+  }
+
   InMemoryDailyActionRepository(this.goalRepository);
 
   final InMemoryGoalRepository goalRepository;
@@ -181,6 +197,12 @@ class InMemoryDailyActionRepository implements DailyActionRepository {
 
   @override
   Future<int> markMissedBefore(DateTime date) async => 0;
+
+  @override
+  Future<int> countBefore(DateTime date) async {
+    final cutoff = _date(date);
+    return actions.where((action) => action.actionDate.isBefore(cutoff)).length;
+  }
 
   @override
   Future<void> complete(String id, {DateTime? completedAt}) async {

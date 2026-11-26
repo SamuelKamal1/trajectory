@@ -1,29 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/date_format.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class WelcomeWidget extends StatelessWidget {
   const WelcomeWidget({super.key});
-
-  String _currentDate() {
-    final now = DateTime.now();
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-
-    return '${months[now.month - 1]} ${now.day}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,16 +21,24 @@ class WelcomeWidget extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Row(
                   children: [
-                    Text('Welcome', style: Styles.textStyle26),
+                    Text(
+                      context.l10n.welcome,
+                      style: Styles.textStyle26(context),
+                    ),
                     const SizedBox(width: 10),
                     Text(
-                      'Back',
-                      style: Styles.textStyle26.copyWith(color: secondaryColor),
+                      context.l10n.welcomeBack,
+                      style: Styles.textStyle26(context).copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Text('Ready To Make Some Progress?', style: Styles.textStyle12),
+              Text(
+                context.l10n.welcomeTagline,
+                style: Styles.textStyle12(context),
+              ),
             ],
           ),
         ),
@@ -56,30 +46,48 @@ class WelcomeWidget extends StatelessWidget {
         Flexible(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final date = _currentDate();
+              final date = formatHeaderDate(
+                DateTime.now(),
+                locale: Localizations.localeOf(context).languageCode,
+              );
               if (constraints.maxWidth < 160) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Today,', style: Styles.textStyle18),
+                    Text(
+                      context.l10n.today,
+                      style: Styles.textStyle18(context),
+                    ),
                     Text(
                       date,
-                      style: Styles.textStyle18.copyWith(color: primaryColor),
+                      style: Styles.textStyle18(
+                        context,
+                      ).copyWith(color: primaryColor),
                       textAlign: TextAlign.end,
+                      softWrap: true,
                     ),
                   ],
                 );
               }
 
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Today, ', style: Styles.textStyle18),
-                  Text(
-                    date,
-                    style: Styles.textStyle18.copyWith(color: primaryColor),
-                  ),
-                ],
+              return Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: context.l10n.todayPrefix,
+                      style: Styles.textStyle18(context),
+                    ),
+                    TextSpan(
+                      text: date,
+                      style: Styles.textStyle18(
+                        context,
+                      ).copyWith(color: primaryColor),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
               );
             },
           ),

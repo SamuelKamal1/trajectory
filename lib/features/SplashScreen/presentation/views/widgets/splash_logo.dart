@@ -10,11 +10,7 @@ class SplashLogo extends StatelessWidget {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          LogoImage(),
-          const SizedBox(height: 8),
-          LogoText(),
-        ],
+        children: [LogoImage(), const SizedBox(height: 8), LogoText()],
       ),
     );
   }

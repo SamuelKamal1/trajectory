@@ -1,4 +1,6 @@
+import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals.dart';
@@ -14,7 +16,13 @@ class GoalsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const filters = ['All', 'On Track', 'Off Track', 'At Risk'];
+    final filters = [
+      context.l10n.filterAll,
+      context.l10n.onTrack,
+      context.l10n.offTrack,
+      context.l10n.atRisk,
+      context.l10n.completed,
+    ];
 
     return BlocBuilder<GoalCubit, GoalState>(
       builder: (context, state) {
@@ -41,7 +49,9 @@ class GoalsBody extends StatelessWidget {
                 GoalsBanner(goals: filteredGoals),
                 const SizedBox(height: 20),
                 if (state.errorMessage != null)
-                  Text(state.errorMessage!)
+                  state.errorMessage!.contains('planInfeasible')
+                      ? PlanningNotice(message: context.l10n.planInfeasible)
+                      : Text(state.errorMessage!)
                 else if (state.isLoading)
                   SizedBox(
                     width: 42,
@@ -54,8 +64,8 @@ class GoalsBody extends StatelessWidget {
                     ),
                   )
                 else if (filteredGoals.isEmpty)
-                  const Expanded(
-                    child: Center(child: Text('No goals match this filter.')),
+                  Expanded(
+                    child: Center(child: Text(context.l10n.noGoalsMatchFilter)),
                   )
                 else
                   ActiveGoals(goals: filteredGoals),

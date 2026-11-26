@@ -1,34 +1,35 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/constant.dart';
 
+/// Text styles resolved against the current theme so they stay legible in
+/// both light and dark mode. Colors come from the active [ColorScheme].
 abstract class Styles {
-  static final textStyle26 = TextStyle(
+  static TextStyle textStyle26(BuildContext context) => TextStyle(
     fontSize: 26,
-    fontWeight: const FontWeight(900),
-    color: primaryColor,
+    fontWeight: FontWeight.w900,
+    color: Theme.of(context).colorScheme.primary,
   );
 
-  static final textStyle18 = TextStyle(
+  static TextStyle textStyle18(BuildContext context) => TextStyle(
     fontSize: 18,
     fontWeight: FontWeight.bold,
-    color: secondaryColor,
+    color: Theme.of(context).colorScheme.onSurface,
   );
 
-  static final textStyle16 = TextStyle(
+  static TextStyle textStyle16(BuildContext context) => TextStyle(
     fontSize: 16,
-    fontWeight: FontWeight(400),
-    color: Colors.grey[600],
+    fontWeight: FontWeight.w400,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 
-  static final textStyle14 = TextStyle(
+  static TextStyle textStyle14(BuildContext context) => TextStyle(
     fontSize: 14,
     fontWeight: FontWeight.bold,
-    color: secondaryColor,
+    color: Theme.of(context).colorScheme.onSurface,
   );
 
-  static final textStyle12 = TextStyle(
+  static TextStyle textStyle12(BuildContext context) => TextStyle(
     fontSize: 12,
-    fontWeight: FontWeight(400),
-    color: Colors.grey[600],
+    fontWeight: FontWeight.w400,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 }

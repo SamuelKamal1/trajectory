@@ -1,4 +1,6 @@
+import 'plan_recovery_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
@@ -16,16 +18,13 @@ Future<Goal?> addGoalBottomSheet(BuildContext context) async {
   final goal = await showModalBottomSheet<Goal>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (_) => const _AddGoalSheet(),
   );
 
-  if (context.mounted && goal != null) {
-    AppSnakbars.showSuccess(context, message: 'Goal Added Successfully');
-  }
   return goal;
 }
 
@@ -76,24 +75,26 @@ class _AddGoalSheetState extends State<_AddGoalSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Add Goal',
-                    style: Styles.textStyle18.copyWith(color: secondaryColor),
+                    context.l10n.addGoal,
+                    style: Styles.textStyle18(
+                      context,
+                    ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                   ),
                   const SizedBox(height: 20),
                   AddGoalTextField(
-                    label: 'Goal Title',
-                    hintText: 'Enter goal title',
+                    label: context.l10n.goalTitleLabel,
+                    hintText: context.l10n.hintGoalTitle,
                     isRequired: true,
                     controller: _viewModel.titleController,
                   ),
                   AddGoalTextField(
-                    label: 'Notes',
-                    hintText: 'Add any notes or description for your goal',
+                    label: context.l10n.notes,
+                    hintText: context.l10n.hintNotes,
                     controller: _viewModel.descriptionController,
                   ),
                   AddGoalTextField(
-                    label: 'Category',
-                    hintText: 'Study, health, work...',
+                    label: context.l10n.category,
+                    hintText: context.l10n.hintCategory,
                     controller: _viewModel.categoryController,
                   ),
                   GoalTypeSelector(
@@ -106,13 +107,13 @@ class _AddGoalSheetState extends State<_AddGoalSheet> {
                   else
                     RecurringGoalFields(viewModel: _viewModel),
                   AppButton(
-                    text: 'Add Goal',
+                    text: context.l10n.addGoal,
                     onPressedAction: _submit,
                     backgroundColor: primaryColor,
                   ),
                   const SizedBox(height: 8),
                   AppButton(
-                    text: 'Discard Goal',
+                    text: context.l10n.discardGoal,
                     onPressedAction: () => Navigator.of(context).pop(),
                     backgroundColor: Colors.red,
                   ),
@@ -125,12 +126,26 @@ class _AddGoalSheetState extends State<_AddGoalSheet> {
     );
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    final goal = _viewModel.createGoal();
-    Navigator.of(context).pop(goal);
+    try {
+      final goal = _viewModel.createGoal();
+      _viewModel.validatePlan(goal);
+      Navigator.of(context).pop(goal);
+    } catch (error) {
+      if (error.toString().contains('planInfeasible')) {
+        await showPlanRecovery(context, _viewModel);
+        return;
+      }
+      AppSnakbars.showError(
+        context,
+        message: error.toString().contains('planInfeasible')
+            ? context.l10n.planInfeasible
+            : context.l10n.planChanged,
+      );
+    }
   }
 }

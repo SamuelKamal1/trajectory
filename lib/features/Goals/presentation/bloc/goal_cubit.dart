@@ -40,9 +40,15 @@ class GoalCubit extends Cubit<GoalState> {
   Future<void> addGoal(Goal goal) async {
     await _run(() async {
       final plan = _planIfSupported(goal);
-      await _repository.saveGoal(_goalWithPlanTarget(goal, plan));
-      if (plan != null) {
-        await _actionRepository.generateMissing(plan.actions);
+      final repository = _repository;
+      if (repository is SqliteGoalRepository) {
+        await repository.saveWithPlan(
+          _goalWithPlanTarget(goal, plan),
+          actions: plan?.actions,
+        );
+      } else {
+        await repository.saveGoal(_goalWithPlanTarget(goal, plan));
+        if (plan != null) await _actionRepository.generateMissing(plan.actions);
       }
       final goals = await _repository.getGoals();
       emit(
@@ -57,37 +63,68 @@ class GoalCubit extends Cubit<GoalState> {
 
   Future<void> updateGoal(Goal goal) async {
     await _run(() async {
-      final plan = _planIfSupported(goal);
+      final existing = (await _repository.getGoals())
+          .where((g) => g.id == goal.id)
+          .firstOrNull;
+      if (existing != null &&
+          (existing.currentValue > 0 ||
+              (await _actionRepository.getForGoal(
+                goal.id,
+              )).any((a) => a.completedValue > 0)) &&
+          (existing.type != goal.type ||
+              existing.unit != goal.unit ||
+              existing.durationMinutes != goal.durationMinutes)) {
+        throw StateError('historyUnitLocked');
+      }
+      if (existing?.needsReview ?? false) {
+        throw StateError('progressNeedsReview');
+      }
+      final plan = _planIfSupported(goal, forUpdate: true);
+      // _goalWithPlanTarget recomputes completion for quantitative goals:
+      // raising the target reopens the goal, lowering it completes it.
       final savedGoal = _goalWithPlanTarget(goal, plan);
-      await _repository.saveGoal(savedGoal);
-      final goals = [...state.goals];
-      final index = goals.indexWhere(
-        (currentGoal) => currentGoal.id == savedGoal.id,
-      );
-      if (index == -1) {
-        goals.add(savedGoal);
+      final repository = _repository;
+      if (repository is SqliteGoalRepository) {
+        await repository.saveWithPlan(
+          savedGoal,
+          actions: plan?.actions,
+          replace: true,
+          previous: existing,
+        );
       } else {
-        goals[index] = savedGoal;
+        if (existing != null && goal.currentValue != existing.currentValue) {
+          await updateProgress(goal.id, goal.currentValue);
+          if (state.errorMessage != null) throw StateError(state.errorMessage!);
+        }
+        await repository.saveGoal(savedGoal);
+        await _actionRepository.replaceFuture(
+          goal.id,
+          _calendarDate(DateTime.now()),
+          plan?.actions ?? [],
+        );
       }
       emit(
         state.copyWith(
           status: GoalStatusState.loaded,
-          goals: goals,
+          goals: await _repository.getGoals(),
           clearError: true,
         ),
       );
-      if (plan != null) {
-        await _actionRepository.replaceFuture(
-          goal.id,
-          _calendarDate(DateTime.now()),
-          plan.actions,
-        );
-      }
     });
   }
 
   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
     if (goal.type != GoalType.recurring || plan == null) {
+      if (goal.type == GoalType.quantitative &&
+          goal.targetValue != null &&
+          (goal.status == GoalStatus.active ||
+              goal.status == GoalStatus.completed)) {
+        return goal.copyWith(
+          status: goal.currentValue >= goal.targetValue!
+              ? GoalStatus.completed
+              : GoalStatus.active,
+        );
+      }
       return goal;
     }
     return goal.copyWith(
@@ -100,8 +137,32 @@ class GoalCubit extends Cubit<GoalState> {
   Future<List<Goal>> _ensureRecurringTargets(List<Goal> goals) async {
     final updatedGoals = [...goals];
     for (final goal in goals) {
-      if (goal.type != GoalType.recurring || goal.targetValue != null) {
+      if (goal.needsReview) continue;
+      if (goal.type != GoalType.recurring) {
+        final normalized = _goalWithPlanTarget(goal, null);
+        if (normalized.status != goal.status) {
+          await _repository.saveGoal(normalized);
+        }
+        updatedGoals[updatedGoals.indexOf(goal)] = normalized;
         continue;
+      }
+      // A recurring goal finishes when its last planned action is done.
+      // Complete it on load as well, so goals finished through skips or
+      // older builds stop counting as active.
+      if (goal.status == GoalStatus.active) {
+        final actions = await _actionRepository.getForGoal(goal.id);
+        final hasOpen = actions.any(
+          (action) =>
+              action.status == DailyActionStatus.planned ||
+              action.status == DailyActionStatus.missed ||
+              action.status == DailyActionStatus.rescheduled,
+        );
+        if (actions.isNotEmpty && !hasOpen) {
+          final done = goal.copyWith(status: GoalStatus.completed);
+          await _repository.saveGoal(done);
+          updatedGoals[updatedGoals.indexOf(goal)] = done;
+          continue;
+        }
       }
       final plan = _planIfSupported(goal);
       if (plan != null) {
@@ -113,7 +174,8 @@ class GoalCubit extends Cubit<GoalState> {
     return updatedGoals;
   }
 
-  GoalPlanningResult? _planIfSupported(Goal goal) {
+  GoalPlanningResult? _planIfSupported(Goal goal, {bool forUpdate = false}) {
+    if (goal.needsReview) return null;
     if (goal.type == GoalType.recurring) {
       final frequency = goal.frequency;
       final period = goal.period;
@@ -130,6 +192,7 @@ class GoalCubit extends Cubit<GoalState> {
         frequency: frequency,
         period: period,
         durationMinutes: goal.durationMinutes,
+        availableWeekdays: goal.availableWeekdays,
       );
     }
     if (goal.type != GoalType.quantitative) {
@@ -152,13 +215,26 @@ class GoalCubit extends Cubit<GoalState> {
     if (goal.currentValue >= target) {
       return null;
     }
+    final today = _calendarDate(DateTime.now());
     return _planningService.plan(
       GoalPlanningInput(
         goalId: goal.id,
-        startDate: goal.startDate,
+        // An update replaces every future action, so it must plan from
+        // today: splitting over the original start date would shrink every
+        // future amount and under-plan the remaining work. A new goal keeps
+        // its full range so past days are recorded as history.
+        startDate:
+            (forUpdate ||
+                    goal.dailyCap != null ||
+                    goal.availableWeekdays.isNotEmpty) &&
+                goal.startDate.isBefore(today)
+            ? today
+            : goal.startDate,
         endDate: endDate,
         targetAmount: target,
         currentAmount: goal.currentValue,
+        availableWeekdays: goal.availableWeekdays,
+        dailyCap: goal.dailyCap,
         unit: unit,
       ),
     );
@@ -197,34 +273,49 @@ class GoalCubit extends Cubit<GoalState> {
           : goal.status == GoalStatus.completed
           ? GoalStatus.active
           : goal.status;
-      await _repository.saveGoal(
-        goal.copyWith(currentValue: currentValue, status: status),
+      final updated = goal.copyWith(
+        currentValue: currentValue,
+        status: status,
+        needsReview: false,
       );
-      final goals = await _repository.getGoals();
-      emit(
-        state.copyWith(
-          status: GoalStatusState.loaded,
-          goals: goals,
-          clearError: true,
-        ),
-      );
-    });
-  }
-
-  Future<void> updateStatus(String id, GoalStatus status) async {
-    await _run(() async {
-      Goal? goal;
-      for (final item in state.goals) {
-        if (item.id == id) {
-          goal = item;
-          break;
-        }
+      final repository = _repository;
+      if (repository is SqliteGoalRepository) {
+        final database = await repository.database;
+        await database.transaction((txn) async {
+          await txn.insert('progress_adjustments', {
+            'goal_id': id,
+            'previous_value': goal!.needsReview ? null : goal.currentValue,
+            'new_value': currentValue,
+            'was_unverified': goal.needsReview ? 1 : 0,
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          });
+          await txn.update(
+            'goals',
+            updated.toMap(),
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          await txn.update(
+            'daily_actions',
+            {'progress_credit': 0},
+            where: 'goal_id = ?',
+            whereArgs: [id],
+          );
+        });
+      } else {
+        await repository.saveGoal(updated);
       }
-      if (goal == null) {
-        throw StateError('Goal not found');
+      // A goal completed from the manual progress dialog must not keep its
+      // future planned actions: the generation and recovery passes all skip
+      // non-active goals, so without this cleanup the leftover rows keep
+      // surfacing as ordinary tasks on the coming days for a finished goal.
+      if (status == GoalStatus.completed && goal.status != GoalStatus.completed) {
+        await _actionRepository.replaceFuture(
+          goal.id,
+          _calendarDate(DateTime.now()),
+          const [],
+        );
       }
-
-      await _repository.saveGoal(goal.copyWith(status: status));
       final goals = await _repository.getGoals();
       emit(
         state.copyWith(

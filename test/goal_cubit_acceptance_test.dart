@@ -8,6 +8,11 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
 
+DateTime fixtureToday() {
+  final now = DateTime.now();
+  return DateTime.utc(now.year, now.month, now.day);
+}
+
 void main() {
   late File databaseFile;
   late GoalDatabase database;
@@ -36,7 +41,7 @@ void main() {
   test(
     'generates persisted actions when a quantitative goal is saved',
     () async {
-      final start = DateTime.now();
+      final start = fixtureToday();
       await cubit.addGoal(
         Goal(
           id: 'goal-1',
@@ -54,7 +59,7 @@ void main() {
       ).getForDateRange(start, start.add(const Duration(days: 2)));
 
       expect(cubit.state.errorMessage, isNull);
-      expect(actions, hasLength(3));
+      expect(actions, hasLength(9));
       expect(
         actions.fold<double>(0, (sum, action) => sum + action.plannedValue),
         9,
@@ -68,8 +73,8 @@ void main() {
         id: 'goal-1',
         title: 'Read',
         type: GoalType.quantitative,
-        startDate: DateTime.now(),
-        deadline: DateTime.now().add(const Duration(days: 1)),
+        startDate: fixtureToday(),
+        deadline: fixtureToday().add(const Duration(days: 1)),
         targetValue: 5,
         currentValue: 6,
         unit: 'pages',
@@ -86,7 +91,7 @@ void main() {
           id: 'goal-1',
           title: 'Read',
           type: GoalType.quantitative,
-          startDate: DateTime.now(),
+          startDate: fixtureToday(),
           targetValue: 5,
           unit: 'pages',
         ),
@@ -101,7 +106,7 @@ void main() {
   );
 
   test('derives recurring progress from completed scheduled actions', () async {
-    final start = DateTime.now();
+    final start = fixtureToday();
     await cubit.addGoal(
       Goal(
         id: 'habit-1',
@@ -128,11 +133,15 @@ void main() {
     final savedGoal = cubit.state.goals.single;
     expect(savedGoal.currentValue, 30);
     expect(savedGoal.targetValue, 90);
-    expect(savedGoal.progress, closeTo(1 / 3, 0.000001));
+    expect(savedGoal.progress, 1); // No previous scheduled days are due yet.
+    expect(
+      savedGoal.currentValue / savedGoal.targetValue!,
+      closeTo(1 / 3, 0.000001),
+    );
   });
 
   test('publishes edited goal dates immediately', () async {
-    final start = DateTime.now();
+    final start = fixtureToday();
     final goal = Goal(
       id: 'goal-1',
       title: 'Read',
@@ -151,7 +160,7 @@ void main() {
   });
 
   test('persists and publishes an edited recurring duration', () async {
-    final start = DateTime.now();
+    final start = fixtureToday();
     final goal = Goal(
       id: 'habit-1',
       title: 'Exercise',
@@ -198,4 +207,45 @@ void main() {
 
     expect(form.createGoal().deadline, DateTime.utc(2026, 11, 10));
   });
+
+  test(
+    'editing a completed goal reopens it when the target grows and '
+    'completes it again when the target drops',
+    () async {
+      final start = fixtureToday();
+      final actions = SqliteDailyActionRepository(database: database);
+      final goals = SqliteGoalRepository(database: database);
+      await cubit.addGoal(
+        Goal(
+          id: 'g',
+          title: 'Read',
+          type: GoalType.quantitative,
+          startDate: start,
+          deadline: start,
+          targetValue: 1,
+          unit: 'pages',
+        ),
+      );
+      final rowId = (await actions.getForDate(start)).first.id;
+      await actions.complete(rowId);
+      expect((await goals.getGoals()).single.status, GoalStatus.completed);
+
+      // Raising the target makes the goal incomplete again.
+      await cubit.updateGoal(
+        (await goals.getGoals()).single.copyWith(targetValue: 3),
+      );
+      expect((await goals.getGoals()).single.status, GoalStatus.active);
+      expect(
+        cubit.state.goals.single.status,
+        GoalStatus.active,
+        reason: 'a reopened goal counts toward the overall progress again',
+      );
+
+      // Dropping the target back to the reached value completes it.
+      await cubit.updateGoal(
+        (await goals.getGoals()).single.copyWith(targetValue: 1),
+      );
+      expect((await goals.getGoals()).single.status, GoalStatus.completed);
+    },
+  );
 }

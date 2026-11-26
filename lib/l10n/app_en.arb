@@ -1,0 +1,436 @@
+{
+  "appTitle": "Trajectory",
+  "onboardingWelcomeTitle": "Welcome to Trajectory",
+  "onboardingTrackTitle": "Track Your Progress",
+  "onboardingAchieveTitle": "Achieve Your Goals",
+  "next": "Next",
+  "back": "Back",
+  "welcome": "Welcome",
+  "welcomeTagline": "Ready To Make Some Progress?",
+  "todayPrefix": "Today, ",
+  "overallProgress": "Overall Progress",
+  "onTrack": "On Track",
+  "atRisk": "At Risk",
+  "offTrack": "Off Track",
+  "onTrackLower": "On track",
+  "atRiskLower": "At risk",
+  "offTrackLower": "Off track",
+  "activeGoals": "Active Goals",
+  "seeAll": "See All",
+  "navHome": "Home",
+  "navGoals": "Goals",
+  "navDailyActions": "Daily Actions",
+  "actionsSummary": "{completed} of {total} complete",
+  "@actionsSummary": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "navSettings": "Settings",
+  "today": "Today",
+  "overdue": "Overdue",
+  "noActionsToday": "No actions planned for today.",
+  "noActiveGoals": "No active goals yet.",
+  "noGoalsMatchFilter": "No goals match this filter.",
+  "showOlderOverdue": "Show older overdue actions",
+  "retry": "Retry",
+  "addGoal": "Add Goal",
+  "editGoal": "Edit Goal",
+  "deleteGoal": "Delete Goal",
+  "deleteGoalConfirm": "Delete goal?",
+  "discardGoal": "Discard Goal",
+  "cancel": "Cancel",
+  "done": "Done",
+  "saveChanges": "Save Changes",
+  "saveProgress": "Save Progress",
+  "updateProgress": "Update progress",
+  "skipAction": "Skip action",
+  "undo": "Undo",
+  "complete": "Complete",
+  "completed": "Completed",
+  "active": "Active",
+  "status": "Status",
+  "progress": "Progress",
+  "target": "Target",
+  "currentProgress": "Current Progress",
+  "targetValue": "Target Value",
+  "currentValue": "Current Value",
+  "unit": "Unit",
+  "type": "Type",
+  "category": "Category",
+  "schedule": "Schedule",
+  "period": "Period",
+  "startDate": "Start Date",
+  "deadline": "Deadline",
+  "duration": "Duration",
+  "durationMinutes": "Duration Minutes",
+  "occurrences": "Occurrences",
+  "notes": "Notes",
+  "selectDate": "Select date",
+  "selectPeriod": "Select period",
+  "noEndDate": "No end date",
+  "notSet": "Not set",
+  "quantitative": "Quantitative",
+  "recurring": "Recurring",
+  "habit": "Habit",
+  "quantityGoal": "Quantity Goal",
+  "recurringHabit": "Recurring Habit",
+  "daily": "Daily",
+  "weekly": "Weekly",
+  "monthly": "Monthly",
+  "quantity": "Quantity",
+  "goalDetails": "Goal Details",
+  "requiredDailyPace": "Required daily pace",
+  "completedDays": "Completed days",
+  "missedDays": "Missed days",
+  "notEnoughProgress": "Not enough progress yet",
+  "dangerZone": "Danger Zone",
+  "exportData": "Export data",
+  "importData": "Import data",
+  "backupExported": "Backup exported",
+  "copyBackup": "Copy backup",
+  "importBackupConfirm": "Import backup?",
+  "chooseFile": "Choose file",
+  "notifications": "Notifications",
+  "dailyReminder": "Daily reminder",
+  "dailyReminderTime": "Goal reminder hours",
+  "theme": "Theme",
+  "themeSystem": "System default",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "noGoalSelected": "No goal selected",
+  "goalTitleEmpty": "Goal title cannot be empty",
+  "itemTitleEmpty": "Item title cannot be empty",
+  "targetMustBePositive": "Target value must be greater than zero",
+  "targetCannotBeNegative": "Target value cannot be negative",
+  "currentCannotBeNegative": "Current value cannot be negative",
+  "quantitativeRequiresUnit": "Quantitative goals require a unit",
+  "unitCannotBeEmpty": "Unit cannot be empty",
+  "startDateRequired": "A start date is required",
+  "deadlineBeforeStart": "Deadline cannot be before the start date",
+  "recurringRequiresEndDate": "Recurring goals require an end date",
+  "durationMustBePositive": "Duration must be greater than zero",
+  "periodRequired": "Period is required",
+  "actionIdEmpty": "Action id cannot be empty",
+  "language": "Language",
+  "languageSystem": "System default",
+  "forecastCompletion": "Estimated completion",
+  "importMergeHint": "Goals are merged by id: a goal with the same id, and its actions, will be overwritten. Goals that are not in the backup stay untouched.",
+  "filterAll": "All",
+  "welcomeBack": "Back",
+  "getStarted": "Get Started",
+  "onboardingWelcomeDesc": "Your journey to success starts here.",
+  "onboardingTrackDesc": "Monitor your growth and achievements.",
+  "onboardingAchieveDesc": "Set targets and reach new heights.",
+  "skipped": "Skipped",
+  "goalAction": "Goal action",
+  "hintOccurrences": "How many times in each period?",
+  "hintDurationMinutes": "Enter duration in minutes",
+  "endDate": "End Date",
+  "wholeNumberError": "Value must be a whole number greater than zero",
+  "goalType": "Goal Type",
+  "quantitativeDesc": "Pages, lessons, books",
+  "recurringDesc": "Reading, exercise, habits",
+  "noGoalsYet": "No goals yet.",
+  "activeGoalsCount": "You have {count} active {count, plural, =1{goal} other{goals}}.",
+  "@activeGoalsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "createFirstGoal": "Create your first goal and start building your future!",
+  "completedSummary": "{completed} completed • {percent}% average progress",
+  "@completedSummary": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "selectGoalToView": "Select a goal to view its details.",
+  "noActionPlannedToday": "No action planned for today.",
+  "frequency": "Frequency",
+  "forecastedCompletion": "Forecasted completion",
+  "noDescriptionProvided": "No description provided.",
+  "goalTitleLabel": "Goal Title",
+  "hintGoalTitle": "Enter goal title",
+  "hintNotes": "Add any notes or description for your goal",
+  "hintCategory": "Study, health, work...",
+  "endsDate": "Ends: {date}",
+  "@endsDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineDate": "Deadline: {date}",
+  "@deadlineDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "goalAddedSuccess": "Goal Added Successfully",
+  "goalUpdatedSuccess": "Goal Updated Successfully",
+  "deleteGoalMessage": "This will permanently delete \"{title}\".",
+  "@deleteGoalMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "currentUnit": "Current {unit}",
+  "@currentUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "hintEnterProgress": "Enter progress",
+  "enterValueZeroOrMore": "Enter a value of zero or greater",
+  "cannotExceedTarget": "Cannot exceed the target ({target})",
+  "@cannotExceedTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "enterTargetValue": "Enter target value",
+  "hintUnit": "Lessons, pages, books...",
+  "enterCurrentValue": "Enter current value",
+  "mustBePositive": "{label} must be greater than zero",
+  "@mustBePositive": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "labelCannotBeNegative": "{label} cannot be negative",
+  "@labelCannotBeNegative": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "currentExceedsTarget": "Current value cannot exceed the target value",
+  "goalCompletedTitle": "Goal completed",
+  "goalCompletedMessage": "You finished {goal}. Keep it as done, archive it, or delete it?",
+  "@goalCompletedMessage": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "goalCompletedKeep": "Keep as done",
+  "goalCompletedDeleteConfirm": "Delete {goal} permanently? Its history and records will be removed.",
+  "@goalCompletedDeleteConfirm": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "mustBeZeroOrMore": "{label} must be zero or greater",
+  "@mustBeZeroOrMore": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "exportSavedTo": "Your backup was saved to:\n{path}\n\nYou can also copy the backup text and keep it somewhere safe.",
+  "@exportSavedTo": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "exportFailed": "Export failed: {error}",
+  "@exportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "importMergeExplanation": "Goals from the backup are added to your data.\n\nIf a goal in the backup has the same id as an existing goal, the existing goal and its actions are overwritten by the backup version. Goals that are not in the backup stay untouched.",
+  "couldNotReadFile": "Could not read the selected file.",
+  "importFailed": "Import failed: {error}",
+  "@importFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "importedCounts": "Imported {goals} goals and {actions} actions.",
+  "@importedCounts": {
+    "placeholders": {
+      "goals": {
+        "type": "int"
+      },
+      "actions": {
+        "type": "int"
+      }
+    }
+  },
+  "last14Days": "Last 14 days",
+  "planned": "Planned",
+  "todaysActions": "Today's Actions",
+  "chooseBackupLocation": "Choose where to save your backup",
+  "backupSavedToChosenLocation": "The backup file was saved to the location you chose. Keep it outside this app, for example in Downloads.",
+  "importBackupText": "Import backup text",
+  "pasteBackupHint": "Paste the full JSON text copied from your old app.",
+  "continueLabel": "Continue",
+  "historyUnitLocked": "Create a new goal to change its type, unit or session duration after recorded work. Your history was kept.",
+  "planningLimits": "The plan splits work across calendar days. It does not know your daily capacity. If the pace is unrealistic, extend the deadline or lower the target.",
+  "reminderCaveat": "This switch saves your preference, not delivery confirmation. Check notification permission and battery settings on your phone.",
+  "legacyRecurrence": "Existing schedule: dates are preserved. Editing frequency or period switches to the corrected occurrence count.",
+  "progressNeedsReview": "Progress needs review. Earlier stored values are inconsistent. The originals are preserved in the recovery archive and export. Enter the correct total with Update progress; no total has been reconstructed.",
+  "needsReview": "Needs review",
+  "rescheduledWork": "Missed quantitative work is included in the new plan. Old tasks stay in history as rescheduled and cannot be credited again.",
+  "legacyCreditUnknown": "This older completion has no reliable credit history. Use Update progress to confirm the correct total first, then undo if needed.",
+  "planChanged": "The plan changed. Refresh before recording this action.",
+  "adherenceToDate": "Adherence through previous days",
+  "mixedProgressNote": "For habits, percentages show adherence through previous days. With no days due yet, there are no missed sessions.",
+  "oldCreditNote": "Earlier in-range totals were preserved, not independently verified. Old completions without credit history require a confirmed total before undo.",
+  "recurringScheduleNote": "Occurrences are spread evenly within each selected period, including a shortened final period. Several occurrences can fall on the same day. Edit frequency or period to change the plan.",
+  "goalNotActive": "This goal is not active. Its history is preserved, but new work cannot be recorded.",
+  "reminderUnchecked": "Not checked in this session.",
+  "reminderOff": "Reminder is off.",
+  "reminderScheduled": "Goal reminders enabled",
+  "reminderDenied": "Notification permission is denied. Allow it in phone settings, then check again.",
+  "reminderFailed": "The reminder could not be scheduled or canceled. Check phone settings and try again.",
+  "reminderUnavailable": "Notifications are unavailable on this device.",
+  "reminderRecheck": "Check reminder again",
+  "forecastCaveat": "Estimate from total progress divided by calendar days since start. Initial or manual progress can distort it; this is not a capacity prediction.",
+  "planningOptions": "Optional planning limits",
+  "planningOptionsHelp": "Choose available days. No selection keeps all days. Existing plans stay unchanged unless you save these options.",
+  "dailyCap": "Maximum units per available day",
+  "dailyCapHint": "Leave blank or 0 for no limit",
+  "capacityScope": "This limit belongs to this goal, not your combined workload. No goal takes time from another automatically. If the plan cannot fit, extend its deadline, lower its target, or edit the limit yourself.",
+  "planInfeasible": "The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.",
+  "mon": "Mon",
+  "tue": "Tue",
+  "wed": "Wed",
+  "thu": "Thu",
+  "fri": "Fri",
+  "sat": "Sat",
+  "sun": "Sun",
+  "dailyCapShort": "Daily limit",
+  "planCannotFit": "This plan does not fit",
+  "planRecoveryHelp": "Choose a suggested change or edit the limits yourself. The form will change only after you choose. Review it and save again; nothing is saved now.",
+  "useSuggestedDeadline": "Use earliest fitting deadline",
+  "useSmallerTarget": "Use target that fits",
+  "editLimits": "Keep editing days or limits",
+  "minutesPerUnit": "Minutes per unit",
+  "estimateHint": "Optional, from your own estimate",
+  "manualPriority": "Manual priority number",
+  "priorityHint": "Smaller number first; 0 is unset default",
+  "dailyTimeBudget": "Daily available minutes",
+  "minutesBudgetHelp": "Positive whole minutes; blank clears",
+  "workloadTitle": "Today’s time and priorities",
+  "knownTime": "Estimated known time",
+  "minutesLabel": "minutes",
+  "budgetUnset": "No daily time budget set.",
+  "budgetConflict": "Known work exceeds your budget. Review lower-priority goals and explicitly change their deadline, target or limits.",
+  "unestimatedGoals": "Goals without time estimates",
+  "workloadHelp": "Your estimates only. Unknown work is not zero. Manual priority sorts work; it does not cancel or move it. Budget and estimates do not change targets or deadlines.",
+  "editTimeBudget": "Set or clear daily minutes",
+  "optionalField": "Optional",
+  "lessThanOne": "Less than 1",
+  "estimateHelp": "For quantity: minutes per unit. For a habit without session duration: minutes per session. A habit with duration uses its own minutes. Estimates are yours, not measured.",
+  "undoSkip": "Undo skip",
+  "skipSaved": "Action skipped. Remaining work stays in your plan.",
+  "skipUndone": "Skip undone. Plan recalculated. Any confirmed deadline extension is kept.",
+  "skipExtendTitle": "More days needed",
+  "skipExtendMessage": "The remaining work cannot fit before your deadline. Move the deadline to {date} and rebalance the plan? Your target and completed progress stay unchanged. Undo skip will not shorten this confirmed deadline.",
+  "skipExtendConfirm": "Extend and continue",
+  "skipPlanHelp": "Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.",
+  "skippedActions": "Skipped actions",
+  "@skipExtendMessage": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetFitOk": "After saving, today has about {total} minutes of known work, within your available time ({budget} minutes).",
+  "@budgetFitOk": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetFitOver": "After saving, today has about {total} minutes of known work, over your available time ({budget} minutes). Lower the cap, extend the deadline, or review priorities.",
+  "@budgetFitOver": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "postponeLowPriority": "Move lowest-priority goals to tomorrow",
+  "postponeWorking": "Moving...",
+  "postponeDone": "Moved to start tomorrow: {goals}",
+  "@postponeDone": {
+    "placeholders": {
+      "goals": {
+        "type": "String"
+      }
+    }
+  },
+  "postponeNone": "No countable goal left to move. Habits keep their days; adjust a deadline or your budget yourself.",
+  "priorityScheduling": "Priority time scheduling",
+  "scheduleConflict": "{goal}: about {minutes} min no longer fits before the deadline. Competing: {competing}",
+  "@scheduleConflict": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      },
+      "competing": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleConflictNoCompetitors": "{goal}: about {minutes} min no longer fits before the deadline.",
+  "@scheduleConflictNoCompetitors": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  }
+}

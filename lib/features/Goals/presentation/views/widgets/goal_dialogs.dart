@@ -1,5 +1,8 @@
+import 'package:trajectory/core/utils/quantity_display.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/number_format.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
@@ -10,19 +13,16 @@ Future<bool?> showDeleteGoalDialog(BuildContext context, Goal goal) {
     builder: (_) => _GoalDialog(
       icon: Icons.delete_outline_rounded,
       iconColor: Colors.red,
-      title: 'Delete goal?',
-      message: 'This will permanently delete "${goal.title}".',
-      primaryAction: 'Delete Goal',
+      title: context.l10n.deleteGoalConfirm,
+      message: context.l10n.deleteGoalMessage(goal.title),
+      primaryAction: context.l10n.deleteGoal,
       primaryColor: Colors.red,
       onPrimaryAction: () => Navigator.of(context).pop(true),
     ),
   );
 }
 
-Future<double?> showUpdateProgressDialog(
-  BuildContext context,
-  Goal goal,
-) {
+Future<double?> showUpdateProgressDialog(BuildContext context, Goal goal) {
   return showDialog<double>(
     context: context,
     builder: (_) => _ProgressDialog(goal: goal),
@@ -51,7 +51,7 @@ class _GoalDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -70,14 +70,16 @@ class _GoalDialog extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               title,
-              style: Styles.textStyle18.copyWith(color: secondaryColor),
+              style: Styles.textStyle18(
+                context,
+              ).copyWith(color: Theme.of(context).colorScheme.onSurface),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               message,
-              style: Styles.textStyle14.copyWith(
-                color: Colors.grey[600],
+              style: Styles.textStyle14(context).copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.normal,
               ),
               textAlign: TextAlign.center,
@@ -90,8 +92,11 @@ class _GoalDialog extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             AppButton(
-              text: 'Cancel',
-              backgroundColor: Colors.grey.shade300,
+              text: context.l10n.cancel,
+              backgroundColor: Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHighest,
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
               onPressedAction: () => Navigator.of(context).pop(false),
             ),
           ],
@@ -118,7 +123,9 @@ class _ProgressDialogState extends State<_ProgressDialog> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: _formatNumber(widget.goal.currentValue),
+      text: widget.goal.needsReview
+          ? ''
+          : _formatNumber(widget.goal.currentValue),
     );
   }
 
@@ -131,7 +138,7 @@ class _ProgressDialogState extends State<_ProgressDialog> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -150,16 +157,15 @@ class _ProgressDialogState extends State<_ProgressDialog> {
                       color: primaryColor.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(
-                      Icons.trending_up_rounded,
-                      color: primaryColor,
-                    ),
+                    child: Icon(Icons.trending_up_rounded, color: primaryColor),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Update progress',
-                      style: Styles.textStyle18.copyWith(color: secondaryColor),
+                      context.l10n.updateProgress,
+                      style: Styles.textStyle18(context).copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -172,10 +178,19 @@ class _ProgressDialogState extends State<_ProgressDialog> {
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Current ${widget.goal.unit ?? 'value'}',
-                  hintText: 'Enter progress',
-                  labelStyle: Styles.textStyle14.copyWith(
-                    color: Colors.grey[400],
+                  labelText: context.l10n.currentUnit(
+                    widget.goal.unit ?? context.l10n.currentValue,
+                  ),
+                  hintText: context.l10n.hintEnterProgress,
+                  helperText: widget.goal.needsReview
+                      ? context.l10n.needsReview
+                      : quantityDisplay(
+                          context,
+                          widget.goal.currentValue,
+                          widget.goal.unit ?? '',
+                        ),
+                  labelStyle: Styles.textStyle14(context).copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 15),
                   focusedBorder: _border(primaryColor),
@@ -188,27 +203,41 @@ class _ProgressDialogState extends State<_ProgressDialog> {
                 ),
                 validator: (value) {
                   final number = double.tryParse(value?.trim() ?? '');
-                  return number == null || number < 0
-                      ? 'Enter a value of zero or greater'
-                      : null;
+                  if (number == null || !number.isFinite || number < 0) {
+                    return context.l10n.enterValueZeroOrMore;
+                  }
+                  final target = widget.goal.targetValue;
+                  if (target != null && number > target) {
+                    return context.l10n.cannotExceedTarget(
+                      formatQuantity(target),
+                    );
+                  }
+                  return null;
                 },
               ),
               const SizedBox(height: 20),
               AppButton(
-                text: 'Save Progress',
+                text: context.l10n.saveProgress,
                 backgroundColor: primaryColor,
                 onPressedAction: () {
                   if (_formKey.currentState?.validate() ?? false) {
                     Navigator.of(context).pop(
-                      double.parse(_controller.text.trim()),
+                      _controller.text.trim() ==
+                                  formatQuantity(widget.goal.currentValue) &&
+                              !widget.goal.needsReview
+                          ? widget.goal.currentValue
+                          : double.parse(_controller.text.trim()),
                     );
                   }
                 },
               ),
               const SizedBox(height: 8),
               AppButton(
-                text: 'Cancel',
-                backgroundColor: Colors.grey.shade300,
+                text: context.l10n.cancel,
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest,
+                foregroundColor: Theme.of(context).colorScheme.onSurface,
                 onPressedAction: () => Navigator.of(context).pop(),
               ),
             ],
@@ -225,5 +254,5 @@ class _ProgressDialogState extends State<_ProgressDialog> {
     );
   }
 
-  String _formatNumber(double value) => value.round().toString();
+  String _formatNumber(double value) => formatQuantity(value);
 }

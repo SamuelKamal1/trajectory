@@ -1,8 +1,10 @@
+import 'package:trajectory/features/Goals/domain/services/skip_planning_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
+import 'package:trajectory/features/Goals/domain/services/workload_service.dart';
 
 import 'daily_action_state.dart';
 
@@ -22,6 +24,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
 
   Future<void> loadToday() async {
     await _run(() async {
+      _overdueDays = overdueWindowDays;
       await _refreshToday();
     });
   }
@@ -52,6 +55,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     final loadedGoals = goals ?? await _goalRepository.getGoals();
     final actions = <DailyAction>[];
     for (final goal in loadedGoals) {
+      if (goal.needsReview || goal.status != GoalStatus.active) continue;
       final endDate = goal.deadline ?? goal.endDate;
       final target = goal.targetValue;
       final unit = goal.unit;
@@ -59,18 +63,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
           goal.endDate != null &&
           goal.frequency != null &&
           goal.period != null) {
-        actions.addAll(
-          _planningService
-              .planRecurring(
-                goalId: goal.id,
-                startDate: goal.startDate,
-                endDate: goal.endDate!,
-                frequency: goal.frequency!,
-                period: goal.period!,
-                durationMinutes: goal.durationMinutes,
-              )
-              .actions,
-        );
+        await _recalculateGoal(goal);
         continue;
       }
       if (goal.type != GoalType.quantitative ||
@@ -81,6 +74,13 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         continue;
       }
 
+      if (goal.availableWeekdays.isNotEmpty || goal.dailyCap != null) {
+        await _recalculateGoal(
+          goal,
+          fromDate: await _postponedStartDate(goal, endDate),
+        );
+        continue;
+      }
       final plan = _planningService.plan(
         GoalPlanningInput(
           goalId: goal.id,
@@ -88,6 +88,8 @@ class DailyActionCubit extends Cubit<DailyActionState> {
           endDate: endDate,
           targetAmount: target,
           currentAmount: goal.currentValue,
+          availableWeekdays: goal.availableWeekdays,
+          dailyCap: goal.dailyCap,
           unit: unit,
         ),
       );
@@ -99,6 +101,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   Future<void> completeAction(String id, {DateTime? completedAt}) async {
     await _run(() async {
       await _actionRepository.complete(id, completedAt: completedAt);
+      await _replanAfterAction(id);
       await _reloadCurrentRange();
     });
   }
@@ -106,15 +109,87 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   Future<void> undoAction(String id) async {
     await _run(() async {
       await _actionRepository.undo(id);
+      await _replanAfterAction(id);
       await _reloadCurrentRange();
     });
   }
 
-  Future<void> skipAction(String id) async {
+  Future<SkipPlan?> previewSkip(String id, {bool undo = false}) async {
+    final repo = _actionRepository;
+    return repo is SqliteDailyActionRepository
+        ? repo.previewSkip(id, undo: undo)
+        : null;
+  }
+
+  Future<void> skipAction(String id, {String? approvedEnd}) async {
     await _run(() async {
-      await _actionRepository.skip(id);
+      final repo = _actionRepository;
+      if (repo is SqliteDailyActionRepository) {
+        await repo.setSkippedWithPlan(
+          id,
+          undo: false,
+          approvedEnd: approvedEnd,
+        );
+      } else {
+        await repo.skip(id);
+        await _replanAfterAction(id);
+      }
       await _reloadCurrentRange();
     });
+  }
+
+  Future<void> undoSkip(String id, {String? approvedEnd}) async {
+    await _run(() async {
+      final repo = _actionRepository;
+      if (repo is! SqliteDailyActionRepository) throw StateError('planChanged');
+      await repo.setSkippedWithPlan(id, undo: true, approvedEnd: approvedEnd);
+      emit(
+        state.copyWith(
+          infeasibleGoalIds: {...state.infeasibleGoalIds}
+            ..remove((await repo.getById(id))?.goalId),
+        ),
+      );
+      await _reloadCurrentRange();
+    });
+  }
+
+  Future<void> _replanAfterAction(String id) async {
+    final action = await _actionRepository.getById(id);
+    if (action == null) return;
+    final goals = await _goalRepository.getGoals();
+    for (final goal in goals.where((g) => g.id == action.goalId)) {
+      if (goal.type == GoalType.quantitative) await _recalculateGoal(goal);
+    }
+  }
+
+  /// Statistics for the goal details screen: pace, forecast, and day counts.
+  /// Returns null for goals without a target and end date.
+  Future<GoalStats?> loadGoalStats(Goal goal) async {
+    if (goal.needsReview) return null;
+    final endDate = goal.deadline ?? goal.endDate;
+    final target = goal.targetValue;
+    if (endDate == null || target == null || target <= 0) {
+      return null;
+    }
+    final actions = await _actionRepository.getForGoal(goal.id);
+    return const GoalStatsService().compute(
+      targetAmount: target,
+      currentAmount: goal.currentValue,
+      startDate: goal.startDate,
+      endDate: endDate,
+      actions: actions,
+      today: DateTime.now(),
+      availableWeekdays: goal.availableWeekdays,
+    );
+  }
+
+  /// Recent per-day activity for the goal details activity chart.
+  Future<List<DayActivity>> loadRecentActivity(
+    Goal goal, {
+    int days = 14,
+  }) async {
+    final actions = await _actionRepository.getForGoal(goal.id);
+    return bucketActivity(actions, DateTime.now(), days);
   }
 
   void removeGoal(String goalId) {
@@ -122,6 +197,13 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         .where((action) => action.goalId != goalId)
         .toList(growable: false);
     emit(state.copyWith(actions: remaining));
+  }
+
+  /// Re-runs the priority budget pass and reloads the visible range after
+  /// the daily budget (or another scheduling setting) changes, so Today
+  /// reflects the new value immediately instead of after a manual refresh.
+  Future<void> applySchedulingSettings() async {
+    await _run(_reloadCurrentRange);
   }
 
   Future<void> recalculateFutureActions() async {
@@ -141,6 +223,97 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     });
   }
 
+  /// Moves today's planned work for the lowest-priority quantitative goals
+  /// so it starts tomorrow instead, repeating until today's known workload
+  /// fits the daily time budget. Recurring habits keep their cadence and are
+  /// never moved; completed and skipped actions are never touched. Returns
+  /// the titles of the moved goals, lowest priority first.
+  Future<List<String>> postponeLowPriorityForToday() async {
+    final moved = <String>[];
+    await _run(() async {
+      final repository = _actionRepository;
+      if (repository is! SqliteDailyActionRepository) return;
+      final db = await repository.database;
+      final rows = await db.query(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['daily_minutes'],
+      );
+      final budget = rows.isEmpty
+          ? null
+          : double.tryParse(rows.single['value'] as String);
+      if (budget == null) return;
+      final today = _calendarDate(DateTime.now());
+      final tomorrow = today.add(const Duration(days: 1));
+      final goals = await _goalRepository.getGoals();
+      for (var guard = 0; guard <= goals.length; guard++) {
+        final actions = await repository.getForDate(today);
+        if (!workloadForDay(goals, actions, today).exceeds(budget)) break;
+        final plannedGoalIds = actions
+            .where(
+              (a) =>
+                  a.status == DailyActionStatus.planned ||
+                  a.status == DailyActionStatus.missed,
+            )
+            .map((a) => a.goalId)
+            .toSet();
+        final movable =
+            goals
+                .where(
+                  (g) =>
+                      plannedGoalIds.contains(g.id) &&
+                      g.type == GoalType.quantitative &&
+                      g.status == GoalStatus.active &&
+                      !g.needsReview &&
+                      (g.deadline ?? g.endDate)?.isAfter(today) == true,
+                )
+                .toList()
+              // The largest priority number is the lowest priority.
+              ..sort((a, b) => b.priority.compareTo(a.priority));
+        if (movable.isEmpty) break;
+        final goal = movable.first;
+        // Mark, never delete: a deleted row is "missing", and
+        // generateMissingActions would resurrect it on the next load
+        // (undoing the move and duplicating the units). A rescheduled row
+        // blocks re-insert by id, is excluded from the workload, and is
+        // kept as history like the infeasible flow's rows.
+        await db.update(
+          'daily_actions',
+          {'status': 'rescheduled'},
+          where:
+              "goal_id = ? AND action_date = ? AND status IN ('planned','missed')",
+          whereArgs: [goal.id, today.toIso8601String()],
+        );
+        try {
+          await _calculateGoal(goal, fromDate: tomorrow);
+        } on StateError catch (error) {
+          if (!error.toString().contains('planInfeasible')) rethrow;
+          await db.update(
+            'daily_actions',
+            {'status': 'rescheduled'},
+            where:
+                "goal_id=? AND action_date>=? AND status IN ('planned','missed')",
+            whereArgs: [goal.id, today.toIso8601String()],
+          );
+          emit(
+            state.copyWith(
+              infeasibleGoalIds: {...state.infeasibleGoalIds, goal.id},
+            ),
+          );
+        }
+        moved.add(goal.title);
+      }
+      await _reloadCurrentRange();
+    });
+    return moved;
+  }
+
+  /// Days of overdue actions loaded initially; each "show older" request
+  /// extends the window by this many days so all history stays reachable.
+  static const int overdueWindowDays = 14;
+
+  int _overdueDays = overdueWindowDays;
+
   Future<void> _refreshToday() async {
     final today = _calendarDate(DateTime.now());
     final goals = await _goalRepository.getGoals();
@@ -151,18 +324,60 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         firstDate = start;
       }
     }
+    // The initial window stays small so long-running goals cannot flood
+    // the screen; older overdue actions remain reachable via
+    // [loadOlderOverdue].
+    final earliestOverdue = today.subtract(Duration(days: _overdueDays - 1));
+    if (firstDate.isBefore(earliestOverdue)) {
+      firstDate = earliestOverdue;
+    }
     await generateMissingActions(goals: goals);
     await recoverMissedActions(goals: goals);
-    final actions = await _actionRepository.getForDateRange(firstDate, today);
+    await _applyPriorityBudget();
+    final activeIds = goals
+        .where(
+          (g) =>
+              (g.status == GoalStatus.active ||
+                  g.status == GoalStatus.completed) &&
+              !g.needsReview,
+        )
+        .map((g) => g.id)
+        .toSet();
+    final actions = (await _actionRepository.getForDateRange(firstDate, today))
+        .where(
+          (a) =>
+              activeIds.contains(a.goalId) &&
+              !state.infeasibleGoalIds.contains(a.goalId),
+        )
+        .toList();
+    // Skips stay reversible after leaving today's overdue window.
+    for (final goal in goals.where((g) => activeIds.contains(g.id))) {
+      for (final a in await _actionRepository.getForGoal(goal.id)) {
+        if (a.status == DailyActionStatus.skipped &&
+            !actions.any((x) => x.id == a.id)) {
+          actions.add(a);
+        }
+      }
+    }
+    final olderCount = await _actionRepository.countBefore(firstDate);
     emit(
       state.copyWith(
         status: DailyActionStatusState.loaded,
         actions: actions,
         startDate: firstDate,
         endDate: today,
+        hasOlderOverdue: olderCount > 0,
         clearError: true,
       ),
     );
+  }
+
+  /// Extends the overdue window so older missed actions become visible.
+  Future<void> loadOlderOverdue() async {
+    await _run(() async {
+      _overdueDays += overdueWindowDays;
+      await _refreshToday();
+    });
   }
 
   Future<void> recoverMissedActions({List<Goal>? goals}) async {
@@ -170,17 +385,91 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     await _actionRepository.markMissedBefore(today);
     final loadedGoals = goals ?? await _goalRepository.getGoals();
     for (final goal in loadedGoals) {
-      if (goal.type == GoalType.quantitative &&
+      if (!goal.needsReview &&
+          goal.status == GoalStatus.active &&
+          goal.type == GoalType.quantitative &&
           goal.targetValue != null &&
           goal.unit != null &&
           (goal.deadline ?? goal.endDate) != null &&
           goal.currentValue < goal.targetValue!) {
-        await _recalculateGoal(goal, fromDate: today);
+        await _recalculateGoal(
+          goal,
+          fromDate: await _postponedStartDate(
+            goal,
+            (goal.deadline ?? goal.endDate)!,
+          ),
+        );
       }
     }
   }
 
+  /// The day a recalc for [goal] should plan from. Normally today; but
+  /// when postponeLowPriorityForToday cleared the goal's today rows into
+  /// 'rescheduled' (none pending) and the goal still has pending rows in
+  /// the future, replanning from today would silently undo the user's
+  /// move, so the recalc starts tomorrow instead. An infeasible goal also
+  /// has rescheduled today rows but no pending future rows, so it keeps
+  /// the normal recalc from today.
+  Future<DateTime> _postponedStartDate(Goal goal, DateTime endDate) async {
+    final today = _calendarDate(DateTime.now());
+    final todayRows = (await _actionRepository.getForDate(today))
+        .where((a) => a.goalId == goal.id)
+        .toList();
+    final clearedOffToday =
+        todayRows.any((a) => a.status == DailyActionStatus.rescheduled) &&
+        !todayRows.any(
+          (a) =>
+              a.status == DailyActionStatus.planned ||
+              a.status == DailyActionStatus.missed,
+        );
+    if (!clearedOffToday) return today;
+    final futureRows = await _actionRepository.getForDateRange(
+      today.add(const Duration(days: 1)),
+      endDate,
+    );
+    final hasFuturePending = futureRows.any(
+      (a) =>
+          a.goalId == goal.id &&
+          (a.status == DailyActionStatus.planned ||
+              a.status == DailyActionStatus.missed),
+    );
+    return hasFuturePending ? today.add(const Duration(days: 1)) : today;
+  }
+
   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+    try {
+      await _calculateGoal(goal, fromDate: fromDate);
+      final blocked = {...state.infeasibleGoalIds}..remove(goal.id);
+      emit(state.copyWith(infeasibleGoalIds: blocked));
+    } on StateError catch (error) {
+      if (!error.toString().contains('planInfeasible')) rethrow;
+      final repository = _actionRepository;
+      if (repository is SqliteDailyActionRepository) {
+        await (await repository.database).update(
+          'daily_actions',
+          {'status': 'rescheduled'},
+          where:
+              "goal_id=? AND action_date>=? AND status IN ('planned','missed')",
+          whereArgs: [goal.id, _calendarDate(DateTime.now()).toIso8601String()],
+        );
+      }
+      emit(
+        state.copyWith(
+          infeasibleGoalIds: {...state.infeasibleGoalIds, goal.id},
+        ),
+      );
+    }
+  }
+
+  Future<void> _calculateGoal(Goal goal, {DateTime? fromDate}) async {
+    if (goal.needsReview || goal.status != GoalStatus.active) {
+      await _actionRepository.replaceFuture(
+        goal.id,
+        _calendarDate(DateTime.now()),
+        const [],
+      );
+      return;
+    }
     if (goal.type == GoalType.recurring &&
         goal.endDate != null &&
         goal.frequency != null &&
@@ -201,6 +490,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         frequency: goal.frequency!,
         period: goal.period!,
         durationMinutes: goal.durationMinutes,
+        availableWeekdays: goal.availableWeekdays,
       );
       await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
       return;
@@ -231,10 +521,22 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     );
     final hasCompletedStartDate = existingActions.any(
       (action) =>
+          action.goalId == goal.id &&
           action.actionDate == startDate &&
-          action.status == DailyActionStatus.completed,
+          (action.status == DailyActionStatus.completed ||
+              action.status == DailyActionStatus.skipped),
     );
+    var outstandingToday = 0.0;
     if (hasCompletedStartDate) {
+      for (final a in existingActions.where(
+        (a) =>
+            a.goalId == goal.id &&
+            a.actionDate == startDate &&
+            (a.status == DailyActionStatus.planned ||
+                a.status == DailyActionStatus.missed),
+      )) {
+        outstandingToday += a.plannedValue - a.completedValue;
+      }
       startDate = startDate.add(const Duration(days: 1));
       if (startDate.isAfter(_calendarDate(endDate))) {
         return;
@@ -246,7 +548,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         startDate: startDate,
         endDate: endDate,
         targetAmount: target,
-        currentAmount: goal.currentValue,
+        currentAmount: goal.currentValue + outstandingToday,
+        availableWeekdays: goal.availableWeekdays,
+        dailyCap: goal.dailyCap,
         unit: unit,
       ),
     );
@@ -259,7 +563,23 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     if (start == null || end == null) {
       return;
     }
-    final actions = await _actionRepository.getForDateRange(start, end);
+    await _applyPriorityBudget();
+    final allowed = (await _goalRepository.getGoals())
+        .where(
+          (g) =>
+              (g.status == GoalStatus.active ||
+                  g.status == GoalStatus.completed) &&
+              !g.needsReview,
+        )
+        .map((g) => g.id)
+        .toSet();
+    final actions = (await _actionRepository.getForDateRange(start, end))
+        .where(
+          (a) =>
+              allowed.contains(a.goalId) &&
+              !state.infeasibleGoalIds.contains(a.goalId),
+        )
+        .toList();
     emit(
       state.copyWith(
         status: DailyActionStatusState.loaded,
@@ -269,6 +589,197 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     );
   }
 
+  /// When the "priority scheduling" setting is on and a daily time budget
+  /// is set, rebalances the existing per-goal plans against the shared
+  /// budget: a day over budget gives back only its excess minutes, taken
+  /// from the lowest-priority goal with known minutes, and moved units land
+  /// on the nearest later day with cap and budget room. Recurring habit
+  /// minutes stay pinned, and completed or skipped actions are never
+  /// touched. Work that no longer fits before its deadline surfaces as
+  /// [DailyActionState.scheduleConflicts].
+  Future<void> _applyPriorityBudget() async {
+    final repository = _actionRepository;
+    if (repository is! SqliteDailyActionRepository) return;
+    final db = await repository.database;
+    final settings = await db.query(
+      'app_settings',
+      where: "key IN ('priority_scheduling', 'daily_minutes')",
+    );
+    final values = <String, String>{
+      for (final row in settings)
+        row['key'] as String: row['value'] as String,
+    };
+    if (values['priority_scheduling'] == '0') return;
+    final budget = double.tryParse(values['daily_minutes'] ?? '');
+    if (budget == null) {
+      if (state.scheduleConflicts.isNotEmpty) {
+        emit(state.copyWith(scheduleConflicts: const []));
+      }
+      return;
+    }
+    final goals = await _goalRepository.getGoals();
+    final today = _calendarDate(DateTime.now());
+    final goalById = {for (final goal in goals) goal.id: goal};
+    // Only goals with known minutes spend budget or move; the rest keep
+    // the plan the single-goal planner gave them.
+    final eligible = goals
+        .where(
+          (g) =>
+              g.type == GoalType.quantitative &&
+              g.status == GoalStatus.active &&
+              !g.needsReview &&
+              g.minutesPerUnit != null &&
+              (g.deadline ?? g.endDate) != null &&
+              !_calendarDate((g.deadline ?? g.endDate)!).isBefore(today),
+        )
+        .toList();
+    var horizonEnd = today;
+    for (final goal in goals) {
+      final end = goal.type == GoalType.recurring
+          ? goal.endDate
+          : (goal.deadline ?? goal.endDate);
+      if (end != null) {
+        final day = _calendarDate(end);
+        if (day.isAfter(horizonEnd)) horizonEnd = day;
+      }
+    }
+    final future = await repository.getForDateRange(today, horizonEnd);
+    bool isPending(DailyAction a) =>
+        a.status == DailyActionStatus.planned ||
+        a.status == DailyActionStatus.missed;
+    // A day holding a completed or skipped row for a goal is locked: its
+    // action id is taken, so no new planned row can be written there.
+    final lockedToday = <String>{
+      for (final a in future)
+        if (a.actionDate == today &&
+            (a.status == DailyActionStatus.completed ||
+                a.status == DailyActionStatus.skipped))
+          a.goalId,
+    };
+    // Reserved minutes never move: habit durations, plus units still owed
+    // on a locked day.
+    final reserved = <DateTime, double>{};
+    void reserve(DateTime day, double minutes) => reserved.update(
+        _calendarDate(day),
+        (value) => value + minutes,
+        ifAbsent: () => minutes);
+    for (final action in future) {
+      if (!isPending(action)) continue;
+      final goal = goalById[action.goalId];
+      if (goal == null) continue;
+      if (goal.type == GoalType.recurring && goal.durationMinutes != null) {
+        reserve(action.actionDate, action.plannedValue);
+      } else if (action.actionDate == today &&
+          lockedToday.contains(goal.id) &&
+          goal.minutesPerUnit != null) {
+        reserve(today, action.plannedValue * goal.minutesPerUnit!);
+      }
+    }
+    final schedulable = <SchedulableGoal>[];
+    for (final goal in eligible) {
+      final startDate = lockedToday.contains(goal.id)
+          ? today.add(const Duration(days: 1))
+          : today;
+      final endDate = _calendarDate((goal.deadline ?? goal.endDate)!);
+      if (startDate.isAfter(endDate)) continue;
+      final placed = <DateTime, int>{};
+      var totalUnits = 0.0;
+      // Units owed by the goal count every pending row from today on,
+      // including today's locked rows, which are excluded from placement
+      // but still hold real work.
+      var owedUnits = 0.0;
+      for (final action in future) {
+        if (action.goalId != goal.id || !isPending(action)) continue;
+        owedUnits += action.plannedValue;
+        if (action.actionDate.isBefore(startDate)) continue;
+        totalUnits += action.plannedValue;
+        final cents = (action.plannedValue * 100).round();
+        placed.update(
+          _calendarDate(action.actionDate),
+          (value) => value + cents,
+          ifAbsent: () => cents,
+        );
+      }
+      // Units an earlier conflict could not place are still owed by the
+      // goal: its remaining total (target minus progress) exceeds what its
+      // rows currently hold. Hand the difference to the scheduler so the
+      // missing units return when the budget has room again, instead of
+      // staying silently dropped.
+      int? initialUnplacedCents;
+      final target = goal.targetValue;
+      if (target != null) {
+        final remainingCents = ((target - goal.currentValue) * 100).round();
+        final owed = remainingCents - (owedUnits * 100).round();
+        if (owed > 0) initialUnplacedCents = owed;
+      }
+      if (placed.isEmpty && initialUnplacedCents == null) continue;
+      // Per-day rounding of repeating fractions (4 over 3 days) loses
+      // cents; reconcile the total so rewrites never leak units.
+      final diff =
+          (totalUnits * 100).round() -
+          placed.values.fold<int>(0, (sum, cents) => sum + cents);
+      if (diff != 0) {
+        final lastDay = placed.keys.reduce(
+          (a, b) => a.isAfter(b) ? a : b,
+        );
+        placed[lastDay] = placed[lastDay]! + diff;
+        if (placed[lastDay]! <= 0) placed.remove(lastDay);
+      }
+      schedulable.add(
+        SchedulableGoal(
+          id: goal.id,
+          title: goal.title,
+          startDate: startDate,
+          endDate: endDate,
+          remainingUnits: 0,
+          unit: goal.unit ?? '',
+          priority: goal.priority,
+          minutesPerUnit: goal.minutesPerUnit,
+          dailyCap: goal.dailyCap,
+          availableWeekdays: goal.availableWeekdays,
+          initialPlacedCents: placed,
+          initialUnplacedCents: initialUnplacedCents,
+        ),
+      );
+    }
+    if (schedulable.isEmpty) {
+      if (state.scheduleConflicts.isNotEmpty) {
+        emit(state.copyWith(scheduleConflicts: const []));
+      }
+      return;
+    }
+    final result = PrioritySchedulingService().schedule(
+      goals: schedulable,
+      dailyBudgetMinutes: budget,
+      reservedMinutes: reserved,
+    );
+    for (final goal in schedulable) {
+      // Skip the rewrite when the budget pass left the goal untouched, so
+      // quiet refreshes do not churn rows.
+      final rewritten = <DateTime, int>{};
+      for (final action in result.actionsByGoal[goal.id]!) {
+        rewritten.update(
+          _calendarDate(action.actionDate),
+          (value) => value + (action.plannedValue * 100).round(),
+          ifAbsent: () => (action.plannedValue * 100).round(),
+        );
+      }
+      final before = goal.initialPlacedCents!;
+      final unchanged =
+          rewritten.length == before.length &&
+          rewritten.entries.every(
+            (entry) => before[entry.key] == entry.value,
+          );
+      if (unchanged) continue;
+      await repository.replaceFuture(
+        goal.id,
+        goal.startDate,
+        result.actionsByGoal[goal.id]!,
+      );
+    }
+    emit(state.copyWith(scheduleConflicts: result.conflicts));
+  }
+
   Future<void> _run(Future<void> Function() operation) async {
     emit(
       state.copyWith(status: DailyActionStatusState.loading, clearError: true),
@@ -276,6 +787,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     try {
       await operation();
     } catch (error) {
+      // The cubit can be closed while a database operation is still in
+      // flight (app teardown); emitting then would throw StateError.
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: DailyActionStatusState.failure,

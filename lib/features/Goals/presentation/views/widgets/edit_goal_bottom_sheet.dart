@@ -1,4 +1,7 @@
+import 'plan_recovery_dialog.dart';
+import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
@@ -16,7 +19,7 @@ Future<Goal?> editGoalBottomSheet(BuildContext context, Goal goal) async {
   final updatedGoal = await showModalBottomSheet<Goal>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -56,24 +59,26 @@ class _EditGoalSheet extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Edit Goal',
-                    style: Styles.textStyle18.copyWith(color: secondaryColor),
+                    context.l10n.editGoal,
+                    style: Styles.textStyle18(
+                      context,
+                    ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                   ),
                   const SizedBox(height: 20),
                   AddGoalTextField(
-                    label: 'Goal Title',
-                    hintText: 'Enter goal title',
+                    label: context.l10n.goalTitleLabel,
+                    hintText: context.l10n.hintGoalTitle,
                     isRequired: true,
                     controller: viewModel.titleController,
                   ),
                   AddGoalTextField(
-                    label: 'Notes',
-                    hintText: 'Add any notes or description for your goal',
+                    label: context.l10n.notes,
+                    hintText: context.l10n.hintNotes,
                     controller: viewModel.descriptionController,
                   ),
                   AddGoalTextField(
-                    label: 'Category',
-                    hintText: 'Study, health, work...',
+                    label: context.l10n.category,
+                    hintText: context.l10n.hintCategory,
                     controller: viewModel.categoryController,
                   ),
                   GoalTypeSelector(
@@ -86,19 +91,34 @@ class _EditGoalSheet extends StatelessWidget {
                   else
                     RecurringGoalFields(viewModel: viewModel),
                   AppButton(
-                    text: 'Save Changes',
-                    onPressedAction: () {
+                    text: context.l10n.saveChanges,
+                    onPressedAction: () async {
                       if (!(viewModel.formKey.currentState?.validate() ??
                           false)) {
                         return;
                       }
-                      Navigator.of(context).pop(viewModel.createGoal());
+                      try {
+                        final goal = viewModel.createGoal();
+                        viewModel.validatePlan(goal);
+                        Navigator.of(context).pop(goal);
+                      } catch (error) {
+                        if (error.toString().contains('planInfeasible')) {
+                          await showPlanRecovery(context, viewModel);
+                          return;
+                        }
+                        AppSnakbars.showError(
+                          context,
+                          message: error.toString().contains('planInfeasible')
+                              ? context.l10n.planInfeasible
+                              : context.l10n.planChanged,
+                        );
+                      }
                     },
                     backgroundColor: primaryColor,
                   ),
                   const SizedBox(height: 8),
                   AppButton(
-                    text: 'Cancel',
+                    text: context.l10n.cancel,
                     onPressedAction: () => Navigator.of(context).pop(),
                     backgroundColor: Colors.red,
                   ),

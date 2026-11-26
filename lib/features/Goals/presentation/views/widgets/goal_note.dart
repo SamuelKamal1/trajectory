@@ -18,7 +18,9 @@ class GoalNotes extends StatelessWidget {
       ),
       child: Text(
         description,
-        style: Styles.textStyle14.copyWith(color: Colors.grey[700]),
+        style: Styles.textStyle14(
+          context,
+        ).copyWith(color: Theme.of(context).colorScheme.onSurface),
       ),
     );
   }

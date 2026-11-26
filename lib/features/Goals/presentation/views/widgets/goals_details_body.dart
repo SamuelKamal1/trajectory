@@ -1,6 +1,11 @@
+import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
+import 'package:trajectory/core/widgets/planning_notice.dart';
+import 'package:trajectory/core/utils/quantity_display.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/date_format.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_button.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
@@ -13,6 +18,7 @@ import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/date_section_widget.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_header.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/details_summary_box.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_activity_chart.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_details_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_dialogs.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_note.dart';
@@ -30,7 +36,7 @@ class GoalsDetailsBody extends StatelessWidget {
         final currentGoal = _findGoal(state.goals);
 
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           body: SafeArea(
             child: Padding(
               padding: padding,
@@ -48,17 +54,32 @@ class GoalsDetailsBody extends StatelessWidget {
                             GoalDetailsBanner(goal: currentGoal),
                             const SizedBox(height: 20),
                             DateSectionWidget(goal: currentGoal),
+                            if (currentGoal.type == GoalType.recurring)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(
+                                  context.l10n.mixedProgressNote,
+                                  style: Styles.textStyle12(context),
+                                ),
+                              ),
                             const SizedBox(height: 20),
                             DetailsSummaryBox(goal: currentGoal),
                             const SizedBox(height: 20),
                             DetailsHeader(
                               icon: Icons.today_rounded,
-                              title: "Today's Actions",
+                              title: context.l10n.todaysActions,
                               iconColor: primaryColor,
                             ),
                             const SizedBox(height: 10),
                             BlocBuilder<DailyActionCubit, DailyActionState>(
                               builder: (context, actionState) {
+                                if (actionState.infeasibleGoalIds.contains(
+                                  currentGoal.id,
+                                )) {
+                                  return PlanningNotice(
+                                    message: context.l10n.planInfeasible,
+                                  );
+                                }
                                 return _TodayGoalActions(
                                   goal: currentGoal,
                                   actions: actionState.actions,
@@ -68,9 +89,18 @@ class GoalsDetailsBody extends StatelessWidget {
                               },
                             ),
                             const SizedBox(height: 20),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                currentGoal.type == GoalType.quantitative
+                                    ? '${currentGoal.dailyCap != null || currentGoal.availableWeekdays.isNotEmpty ? context.l10n.capacityScope : context.l10n.planningLimits} ${context.l10n.rescheduledWork}'
+                                    : context.l10n.recurringScheduleNote,
+                                style: Styles.textStyle12(context),
+                              ),
+                            ),
                             DetailsHeader(
                               icon: Icons.info_outline_rounded,
-                              title: 'Goal Details',
+                              title: context.l10n.goalDetails,
                               iconColor: primaryColor,
                             ),
                             const SizedBox(height: 10),
@@ -80,7 +110,7 @@ class GoalsDetailsBody extends StatelessWidget {
                               const SizedBox(height: 20),
                               DetailsHeader(
                                 icon: Icons.notes_rounded,
-                                title: 'Notes',
+                                title: context.l10n.notes,
                                 iconColor: primaryColor,
                               ),
                               const SizedBox(height: 10),
@@ -91,12 +121,12 @@ class GoalsDetailsBody extends StatelessWidget {
                             const SizedBox(height: 20),
                             DetailsHeader(
                               icon: Icons.warning_rounded,
-                              title: 'Danger Zone',
+                              title: context.l10n.dangerZone,
                               iconColor: Colors.red,
                             ),
                             const SizedBox(height: 10),
                             AppButton(
-                              text: 'Delete Goal',
+                              text: context.l10n.deleteGoal,
                               backgroundColor: Colors.red,
                               onPressedAction: () =>
                                   _deleteGoal(context, currentGoal),
@@ -163,15 +193,17 @@ class _MissingGoalMessage extends StatelessWidget {
           Icon(Icons.flag_outlined, size: 48, color: primaryColor),
           const SizedBox(height: 16),
           Text(
-            'No goal selected',
-            style: Styles.textStyle18.copyWith(color: secondaryColor),
+            context.l10n.noGoalSelected,
+            style: Styles.textStyle18(
+              context,
+            ).copyWith(color: Theme.of(context).colorScheme.onSurface),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            'Select a goal to view its details.',
-            style: Styles.textStyle14.copyWith(
-              color: Colors.grey[600],
+            context.l10n.selectGoalToView,
+            style: Styles.textStyle14(context).copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.normal,
             ),
             textAlign: TextAlign.center,
@@ -197,7 +229,13 @@ class _TodayGoalActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
+    // Action dates are stored as UTC calendar dates, so compare against the
+    // UTC calendar date of now rather than the local clock's date fields.
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    if (goal.needsReview) {
+      return _TodayActionMessage(text: context.l10n.progressNeedsReview);
+    }
     final todayActions = actions
         .where(
           (action) =>
@@ -215,7 +253,7 @@ class _TodayGoalActions extends StatelessWidget {
       return _TodayActionMessage(text: errorMessage!);
     }
     if (todayActions.isEmpty) {
-      return const _TodayActionMessage(text: 'No action planned for today.');
+      return _TodayActionMessage(text: context.l10n.noActionPlannedToday);
     }
 
     return Column(
@@ -240,7 +278,7 @@ class _TodayActionMessage extends StatelessWidget {
         color: primaryColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(text, style: Styles.textStyle14),
+      child: Text(text, style: Styles.textStyle14(context)),
     );
   }
 }
@@ -254,7 +292,17 @@ class _TodayActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isCompleted = action.status == DailyActionStatus.completed;
     final isSkipped = action.status == DailyActionStatus.skipped;
-    final canComplete = !isSkipped;
+    final goal = context
+        .read<GoalCubit>()
+        .state
+        .goals
+        .where((g) => g.id == action.goalId)
+        .firstOrNull;
+    final canComplete =
+        !isSkipped &&
+        !(goal?.needsReview ?? true) &&
+        (goal?.status == GoalStatus.active ||
+            (isCompleted && goal?.status == GoalStatus.completed));
 
     return Container(
       width: double.infinity,
@@ -273,24 +321,26 @@ class _TodayActionTile extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '${_formatNumber(action.plannedValue)} ${action.unit}',
-              style: Styles.textStyle14,
+              quantityDisplay(context, action.plannedValue, action.unit),
+              style: Styles.textStyle14(context),
             ),
           ),
+          if (isSkipped)
+            TextButton(
+              onPressed: () => changeActionSkip(context, action, undo: true),
+              child: Text(context.l10n.undoSkip),
+            ),
           if (canComplete)
             TextButton(
-              onPressed: () => _updateAction(
-                context,
-                undo: isCompleted,
-              ),
+              onPressed: () => _updateAction(context, undo: isCompleted),
               child: Text(
-                isCompleted ? 'Undo' : 'Complete',
+                isCompleted ? context.l10n.undo : context.l10n.complete,
                 style: TextStyle(color: primaryColor),
               ),
             ),
-          if (!isCompleted && !isSkipped)
+          if (canComplete && !isCompleted)
             IconButton(
-              tooltip: 'Skip action',
+              tooltip: context.l10n.skipAction,
               onPressed: () => _skipAction(context),
               icon: const Icon(Icons.skip_next_rounded),
               color: primaryColor,
@@ -300,10 +350,7 @@ class _TodayActionTile extends StatelessWidget {
     );
   }
 
-  Future<void> _updateAction(
-    BuildContext context, {
-    required bool undo,
-  }) async {
+  Future<void> _updateAction(BuildContext context, {required bool undo}) async {
     final actionCubit = context.read<DailyActionCubit>();
     if (undo) {
       await actionCubit.undoAction(action.id);
@@ -311,19 +358,21 @@ class _TodayActionTile extends StatelessWidget {
       await actionCubit.completeAction(action.id);
     }
     if (context.mounted) {
+      final error = actionCubit.state.errorMessage;
+      if (error != null) {
+        AppSnakbars.showError(
+          context,
+          message: error.contains('legacyCreditUnknown')
+              ? context.l10n.legacyCreditUnknown
+              : context.l10n.planChanged,
+        );
+      }
       await context.read<GoalCubit>().loadGoals();
     }
   }
 
   Future<void> _skipAction(BuildContext context) async {
-    await context.read<DailyActionCubit>().skipAction(action.id);
-    if (context.mounted) {
-      await context.read<GoalCubit>().loadGoals();
-    }
-  }
-
-  String _formatNumber(double value) {
-    return value.round().toString();
+    await changeActionSkip(context, action);
   }
 }
 
@@ -338,40 +387,50 @@ class _GoalDetailsCard extends StatelessWidget {
         ? [
             _DetailItem(
               icon: Icons.flag_outlined,
-              label: 'Target',
-              value: '${_formatNumber(goal.targetValue!)} ${goal.unit ?? ''}'
-                  .trim(),
+              label: context.l10n.target,
+              value: quantityDisplay(
+                context,
+                goal.targetValue!,
+                goal.unit ?? '',
+              ),
             ),
             _DetailItem(
               icon: Icons.trending_up_rounded,
-              label: 'Current progress',
-              value: '${_formatNumber(goal.currentValue)} ${goal.unit ?? ''}'
-                  .trim(),
+              label: context.l10n.currentProgress,
+              value: goal.needsReview
+                  ? context.l10n.needsReview
+                  : quantityDisplay(
+                      context,
+                      goal.currentValue,
+                      goal.unit ?? '',
+                    ),
             ),
             if (goal.deadline != null)
               _DetailItem(
                 icon: Icons.event_outlined,
-                label: 'Deadline',
-                value: _formatDate(goal.deadline!),
+                label: context.l10n.deadline,
+                value: _formatDate(context, goal.deadline!),
               ),
           ]
         : [
             _DetailItem(
               icon: Icons.repeat_rounded,
-              label: 'Frequency',
-              value: '${goal.frequency} time(s) ${_periodLabel(goal.period!)}',
+              label: context.l10n.frequency,
+              value:
+                  '${goal.frequency} / ${periodLabel(context, goal.period!.value)}',
             ),
             if (goal.durationMinutes != null)
               _DetailItem(
                 icon: Icons.timer_outlined,
-                label: 'Duration',
-                value: '${goal.durationMinutes} minutes',
+                label: context.l10n.duration,
+                value:
+                    '${goal.durationMinutes} ${Localizations.localeOf(context).languageCode == 'ar' ? 'دقيقة' : 'minutes'}',
               ),
             if (goal.endDate != null)
               _DetailItem(
                 icon: Icons.event_outlined,
-                label: 'End date',
-                value: _formatDate(goal.endDate!),
+                label: context.l10n.endDate,
+                value: _formatDate(context, goal.endDate!),
               ),
           ];
 
@@ -385,18 +444,29 @@ class _GoalDetailsCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: details
-            .map((detail) => _GoalDetailRow(item: detail))
-            .toList(),
+        children: [
+          ...details.map((detail) => _GoalDetailRow(item: detail)),
+          if (goal.type == GoalType.quantitative && !goal.needsReview)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                context.l10n.forecastCaveat,
+                style: Styles.textStyle12(context),
+              ),
+            ),
+          if (goal.type == GoalType.quantitative && !goal.needsReview)
+            _GoalStatsRows(goal: goal),
+          const SizedBox(height: 10),
+          _GoalActivitySection(goal: goal),
+        ],
       ),
     );
   }
 
-  String _periodLabel(GoalPeriod period) => period.value;
-
-  String _formatDate(DateTime date) => '${date.year}-${date.month}-${date.day}';
-
-  String _formatNumber(double value) => value.round().toString();
+  String _formatDate(BuildContext context, DateTime date) => formatShortDate(
+    date,
+    locale: Localizations.localeOf(context).languageCode,
+  );
 }
 
 class _DetailItem {
@@ -438,18 +508,101 @@ class _GoalDetailRow extends StatelessWidget {
               children: [
                 Text(
                   item.label,
-                  style: Styles.textStyle12.copyWith(color: Colors.black54),
+                  style: Styles.textStyle12(
+                    context,
+                  ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   item.value,
-                  style: Styles.textStyle14.copyWith(color: secondaryColor),
+                  style: Styles.textStyle14(
+                    context,
+                  ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                 ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Required pace, forecast, and day counts for a quantitative goal.
+class _GoalActivitySection extends StatelessWidget {
+  const _GoalActivitySection({required this.goal});
+
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<DayActivity>>(
+      future: context.read<DailyActionCubit>().loadRecentActivity(goal),
+      builder: (context, snapshot) {
+        final days = snapshot.data;
+        if (days == null || days.every((day) => day.planned == 0)) {
+          return const SizedBox.shrink();
+        }
+        return GoalActivityChart(days: days);
+      },
+    );
+  }
+}
+
+class _GoalStatsRows extends StatelessWidget {
+  const _GoalStatsRows({required this.goal});
+
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<GoalStats?>(
+      future: context.read<DailyActionCubit>().loadGoalStats(goal),
+      builder: (context, snapshot) {
+        final stats = snapshot.data;
+        if (stats == null) {
+          return const SizedBox.shrink();
+        }
+        final unit = goal.unit ?? '';
+        return Column(
+          children: [
+            _GoalDetailRow(
+              item: _DetailItem(
+                icon: Icons.speed_rounded,
+                label: context.l10n.requiredDailyPace,
+                value:
+                    '${quantityDisplay(context, stats.requiredDailyPace, unit)}/${context.l10n.daily}',
+              ),
+            ),
+            _GoalDetailRow(
+              item: _DetailItem(
+                icon: Icons.event_available_outlined,
+                label: context.l10n.forecastedCompletion,
+                value: stats.forecastedCompletion == null
+                    ? context.l10n.notEnoughProgress
+                    : formatShortDate(
+                        stats.forecastedCompletion!,
+                        locale: Localizations.localeOf(context).languageCode,
+                      ),
+              ),
+            ),
+            _GoalDetailRow(
+              item: _DetailItem(
+                icon: Icons.check_circle_outline_rounded,
+                label: context.l10n.completedDays,
+                value: '${stats.completedDays}',
+              ),
+            ),
+            _GoalDetailRow(
+              item: _DetailItem(
+                icon: Icons.error_outline_rounded,
+                label: context.l10n.missedDays,
+                value: '${stats.missedDays}',
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

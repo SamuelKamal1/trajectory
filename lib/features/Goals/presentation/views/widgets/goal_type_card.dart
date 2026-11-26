@@ -35,7 +35,7 @@ class GoalTypeCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: isSelected
                   ? primaryColor.withValues(alpha: 0.1)
-                  : Colors.white,
+                  : Theme.of(context).colorScheme.surface,
               border: Border.all(
                 color: isSelected ? primaryColor : Colors.grey[300]!,
               ),
@@ -51,8 +51,8 @@ class GoalTypeCard extends StatelessWidget {
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Styles.textStyle14.copyWith(
-                    color: secondaryColor,
+                  style: Styles.textStyle14(context).copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14 * scale,
                   ),
                 ),
@@ -62,7 +62,9 @@ class GoalTypeCard extends StatelessWidget {
                   textAlign: TextAlign.right,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Styles.textStyle12.copyWith(fontSize: 12 * scale),
+                  style: Styles.textStyle12(
+                    context,
+                  ).copyWith(fontSize: 12 * scale),
                 ),
               ],
             ),

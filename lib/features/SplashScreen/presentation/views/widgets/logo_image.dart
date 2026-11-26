@@ -13,6 +13,7 @@ class LogoImage extends StatelessWidget {
         image: DecorationImage(
           image: AssetImage(AppImageCache.logoAsset),
           fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
         ),
         boxShadow: [
           BoxShadow(color: Colors.black26, offset: Offset.zero, blurRadius: 10),

@@ -9,6 +9,11 @@ import 'package:trajectory/features/Goals/data/repositories/daily_action_reposit
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
 
+DateTime fixtureToday() {
+  final now = DateTime.now();
+  return DateTime.utc(now.year, now.month, now.day);
+}
+
 void main() {
   late File databaseFile;
   late GoalDatabase database;
@@ -39,7 +44,7 @@ void main() {
   });
 
   test('loads today after generating missing actions', () async {
-    final today = DateTime.now();
+    final today = fixtureToday();
     await goalRepository.saveGoal(
       Goal(
         id: 'goal-1',
@@ -55,12 +60,12 @@ void main() {
     await cubit.loadToday();
 
     expect(cubit.state.status, DailyActionStatusState.loaded);
-    expect(cubit.state.actions, hasLength(1));
-    expect(cubit.state.actions.single.plannedValue, 4);
+    expect(cubit.state.actions, hasLength(4));
+    expect(cubit.state.actions.every((a) => a.plannedValue == 1), isTrue);
   });
 
   test('completes and undoes an action while refreshing state', () async {
-    final today = DateTime.now();
+    final today = fixtureToday();
     await goalRepository.saveGoal(
       Goal(
         id: 'goal-1',
@@ -73,11 +78,11 @@ void main() {
       ),
     );
     await cubit.loadToday();
-    final actionId = cubit.state.actions.single.id;
+    final actionId = cubit.state.actions.first.id;
 
     await cubit.completeAction(actionId);
     expect(cubit.state.completedCount, 1);
-    expect((await goalRepository.getGoals()).single.currentValue, 4);
+    expect((await goalRepository.getGoals()).single.currentValue, 1);
 
     await cubit.undoAction(actionId);
     expect(cubit.state.completedCount, 0);
@@ -95,7 +100,7 @@ void main() {
   });
 
   test('removes deleted goals from the in-memory action state', () async {
-    final today = DateTime.now();
+    final today = fixtureToday();
     await goalRepository.saveGoal(
       Goal(
         id: 'goal-1',
@@ -108,7 +113,7 @@ void main() {
       ),
     );
     await cubit.loadToday();
-    expect(cubit.state.actions, hasLength(1));
+    expect(cubit.state.actions, hasLength(4));
 
     cubit.removeGoal('goal-1');
 
@@ -116,7 +121,7 @@ void main() {
   });
 
   test('recalculates future actions after a goal edit', () async {
-    final today = DateTime.now();
+    final today = fixtureToday();
     final goal = Goal(
       id: 'goal-1',
       title: 'Read',
@@ -159,8 +164,7 @@ void main() {
     expect(
       futureActions
           .where((action) => action.status == DailyActionStatus.planned)
-          .single
-          .plannedValue,
+          .fold<double>(0, (sum, a) => sum + a.plannedValue),
       2,
     );
   });

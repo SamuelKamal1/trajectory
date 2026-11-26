@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/core/utils/app_router.dart';
@@ -19,26 +20,32 @@ class OnBoardingBody extends StatefulWidget {
 
 class _OnBoardingBodyState extends State<OnBoardingBody> {
   final PageController _controller = PageController();
-  final List<OnBoardingModel> onboardingData = [
-    OnBoardingModel(
-      imageUrl: AppImageCache.onboardingAssets[0],
-      title: 'Welcome to Trajectory',
-      description: 'Your journey to success starts here.',
-    ),
-    OnBoardingModel(
-      imageUrl: AppImageCache.onboardingAssets[1],
-      title: 'Track Your Progress',
-      description: 'Monitor your growth and achievements.',
-    ),
-    OnBoardingModel(
-      imageUrl: AppImageCache.onboardingAssets[2],
-      title: 'Achieve Your Goals',
-      description: 'Set targets and reach new heights.',
-    ),
-  ];
-  late final OnboardingCubit _cubit = OnboardingCubit(
-    itemCount: onboardingData.length,
-  );
+  late final List<OnBoardingModel> onboardingData;
+  late final OnboardingCubit _cubit;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final l10n = context.l10n;
+    onboardingData = [
+      OnBoardingModel(
+        imageUrl: AppImageCache.onboardingAssets[0],
+        title: l10n.onboardingWelcomeTitle,
+        description: l10n.onboardingWelcomeDesc,
+      ),
+      OnBoardingModel(
+        imageUrl: AppImageCache.onboardingAssets[1],
+        title: l10n.onboardingTrackTitle,
+        description: l10n.onboardingTrackDesc,
+      ),
+      OnBoardingModel(
+        imageUrl: AppImageCache.onboardingAssets[2],
+        title: l10n.onboardingAchieveTitle,
+        description: l10n.onboardingAchieveDesc,
+      ),
+    ];
+    _cubit = OnboardingCubit(itemCount: onboardingData.length);
+  }
 
   Future<void> _finishOnBoarding() async {
     await OnboardingPrefs.setOnboardingSeen();

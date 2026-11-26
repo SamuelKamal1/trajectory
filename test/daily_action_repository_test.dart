@@ -162,9 +162,16 @@ void main() {
       DateTime.utc(2026, 1, 1),
       DateTime.utc(2026, 1, 3),
     );
-    expect(stored, hasLength(2));
+    // The completed row keeps its id and value; the regenerated row for the
+    // same date is kept under a suffixed id instead of being dropped.
+    expect(stored, hasLength(3));
     expect(stored.first.status, DailyActionStatus.completed);
     expect(stored.first.plannedValue, 1);
+    final regenerated = stored.firstWhere(
+      (a) => a.id == '${initial.first.id}/r1',
+    );
+    expect(regenerated.status, DailyActionStatus.planned);
+    expect(regenerated.plannedValue, 9);
     expect(stored.last.plannedValue, 2);
   });
 
@@ -248,6 +255,100 @@ void main() {
     );
     expect(tables, hasLength(1));
   });
+
+  test('completing the final action completes the parent goal', () async {
+    await goalRepository.saveGoal(goal());
+    await actionRepository.generateMissing(actions());
+
+    await actionRepository.complete(actions().first.id);
+    expect((await goalRepository.getGoals()).single.status, GoalStatus.active);
+
+    // The goal targets 3 pages over 3 planned pages; completing the last
+    // two actions reaches the target.
+    await goalRepository.saveGoal(goal().copyWith(currentValue: 1));
+    await actionRepository.complete(actions().last.id);
+    final storedGoal = (await goalRepository.getGoals()).single;
+    expect(storedGoal.currentValue, 2);
+    expect(storedGoal.status, GoalStatus.active);
+
+    await actionRepository.save(
+      DailyAction(
+        id: 'goal-1-2026-01-03',
+        goalId: 'goal-1',
+        actionDate: DateTime.utc(2026, 1, 3),
+        plannedValue: 1,
+        unit: 'pages',
+      ),
+    );
+    await actionRepository.complete('goal-1-2026-01-03');
+    final completedGoal = (await goalRepository.getGoals()).single;
+    expect(completedGoal.currentValue, 3);
+    expect(completedGoal.status, GoalStatus.completed);
+  });
+
+  test('undoing an action below target reopens a completed goal', () async {
+    await goalRepository.saveGoal(
+      goal().copyWith(currentValue: 2, status: GoalStatus.active),
+    );
+    await actionRepository.save(actions().first);
+    await actionRepository.complete(actions().first.id);
+    expect(
+      (await goalRepository.getGoals()).single.status,
+      GoalStatus.completed,
+    );
+
+    await actionRepository.undo(actions().first.id);
+    final storedGoal = (await goalRepository.getGoals()).single;
+    expect(storedGoal.currentValue, 2);
+    expect(storedGoal.status, GoalStatus.active);
+  });
+
+  test('completing one action does not complete a recurring goal mid-plan', () async {
+    final recurring = Goal(
+      id: 'habit-1',
+      title: 'Meditate',
+      type: GoalType.recurring,
+      startDate: DateTime.utc(2026, 1, 1),
+      endDate: DateTime.utc(2026, 1, 30),
+      frequency: 1,
+      period: GoalPeriod.daily,
+      targetValue: 2,
+      unit: 'sessions',
+    );
+    await goalRepository.saveGoal(recurring);
+    await actionRepository.save(
+      DailyAction(
+        id: 'habit-1-2026-01-01',
+        goalId: 'habit-1',
+        actionDate: DateTime.utc(2026, 1, 1),
+        plannedValue: 1,
+        unit: 'sessions',
+      ),
+    );
+    await actionRepository.save(
+      DailyAction(
+        id: 'habit-1-2026-01-02',
+        goalId: 'habit-1',
+        actionDate: DateTime.utc(2026, 1, 2),
+        plannedValue: 1,
+        unit: 'sessions',
+      ),
+    );
+
+    await actionRepository.complete('habit-1-2026-01-01');
+    final storedGoal = (await goalRepository.getGoals()).single;
+    expect(storedGoal.currentValue, 1);
+    expect(storedGoal.status, GoalStatus.active);
+  });
+
+  test(
+    'opening the database does not replace the global database factory',
+    () async {
+      final factoryBefore = databaseFactoryOrNull;
+      await database.database;
+      expect(databaseFactoryOrNull, same(factoryBefore));
+    },
+  );
 
   test('reopening the database keeps generation idempotent', () async {
     await goalRepository.saveGoal(goal());

@@ -29,7 +29,7 @@ class SummaryBox extends StatelessWidget {
             offset: Offset(0, 5),
           ),
         ],
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(

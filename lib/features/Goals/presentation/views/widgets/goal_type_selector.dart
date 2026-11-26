@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_type_card.dart';
@@ -19,16 +20,16 @@ class GoalTypeSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Goal Type',
-          style: Styles.textStyle14.copyWith(color: Colors.grey[700]),
+          context.l10n.goalType,
+          style: Styles.textStyle14(context).copyWith(color: Colors.grey[700]),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: GoalTypeCard(
-                title: 'Quantitative',
-                description: 'Pages, lessons, books',
+                title: context.l10n.quantitative,
+                description: context.l10n.quantitativeDesc,
                 icon: Icons.menu_book_outlined,
                 isSelected: selectedType == GoalType.quantitative,
                 onTap: () => onChanged(GoalType.quantitative),
@@ -37,8 +38,8 @@ class GoalTypeSelector extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: GoalTypeCard(
-                title: 'Recurring',
-                description: 'Reading, exercise, habits',
+                title: context.l10n.recurring,
+                description: context.l10n.recurringDesc,
                 icon: Icons.repeat_rounded,
                 isSelected: selectedType == GoalType.recurring,
                 onTap: () => onChanged(GoalType.recurring),

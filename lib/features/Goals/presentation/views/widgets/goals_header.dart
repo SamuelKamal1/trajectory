@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/action_buttons.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_bottom_sheet.dart';
@@ -17,8 +17,10 @@ class GoalsHeaderText extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          'Goals',
-          style: Styles.textStyle26.copyWith(color: secondaryColor),
+          context.l10n.navGoals,
+          style: Styles.textStyle26(
+            context,
+          ).copyWith(color: Theme.of(context).colorScheme.onSurface),
         ),
         ActionButtons(
           icon: Icons.add_rounded,

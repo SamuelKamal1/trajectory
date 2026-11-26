@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 
 class OnBoardingNextButton extends StatelessWidget {
@@ -24,7 +25,7 @@ class OnBoardingNextButton extends StatelessWidget {
         ),
         onPressed: onNext,
         icon: Icon(isLast ? Icons.check : Icons.arrow_forward),
-        label: Text(isLast ? 'Get Started' : 'Next'),
+        label: Text(isLast ? context.l10n.getStarted : context.l10n.next),
       ),
     );
   }

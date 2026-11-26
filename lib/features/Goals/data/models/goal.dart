@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'goal_period.dart';
 import 'goal_status.dart';
 import 'goal_type.dart';
@@ -14,10 +15,16 @@ class Goal {
     this.category,
     this.targetValue,
     this.currentValue = 0,
+    this.needsReview = false,
+    this.adherenceRate,
     this.unit,
     this.frequency,
     this.period,
     this.durationMinutes,
+    this.availableWeekdays = const [],
+    this.dailyCap,
+    this.minutesPerUnit,
+    this.priority = 0,
     this.status = GoalStatus.active,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -26,6 +33,16 @@ class Goal {
        startDate = startDate.toUtc(),
        createdAt = (createdAt ?? DateTime.now()).toUtc(),
        updatedAt = (updatedAt ?? DateTime.now()).toUtc() {
+    if (availableWeekdays.any((d) => d < 1 || d > 7)) {
+      throw ArgumentError('Invalid weekdays');
+    }
+    if (dailyCap != null && (!dailyCap!.isFinite || dailyCap! <= 0)) {
+      throw ArgumentError('Invalid daily cap');
+    }
+    if (minutesPerUnit != null &&
+        (!minutesPerUnit!.isFinite || minutesPerUnit! <= 0)) {
+      throw ArgumentError('Invalid time estimate');
+    }
     final target = targetValue;
     final frequencyValue = frequency;
     final duration = durationMinutes;
@@ -36,7 +53,7 @@ class Goal {
     if (title.trim().isEmpty) {
       throw ArgumentError.value(title, 'title', 'Goal title cannot be empty');
     }
-    if (currentValue < 0) {
+    if (!currentValue.isFinite || currentValue < 0) {
       throw ArgumentError.value(
         currentValue,
         'currentValue',
@@ -65,7 +82,7 @@ class Goal {
     if (type == GoalType.recurring && endDate == null) {
       throw ArgumentError('Recurring goals require an end date');
     }
-    if (target != null && target < 0) {
+    if (target != null && (!target.isFinite || target < 0)) {
       throw ArgumentError.value(
         target,
         'targetValue',
@@ -104,21 +121,30 @@ class Goal {
   final DateTime? endDate;
   final double? targetValue;
   final double currentValue;
+  final bool needsReview;
+  final double? adherenceRate;
   final String? unit;
   final int? frequency;
   final GoalPeriod? period;
   final int? durationMinutes;
+  final List<int> availableWeekdays;
+  final double? dailyCap;
+  final double? minutesPerUnit;
+  final int priority;
   final GoalStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   bool get isCompleted {
-    return status == GoalStatus.completed;
+    return !needsReview && status == GoalStatus.completed;
   }
 
   double get progress {
+    if (type == GoalType.recurring && adherenceRate != null && !needsReview) {
+      return adherenceRate!;
+    }
     final target = targetValue;
-    if (target == null || target == 0) {
+    if (needsReview || target == null || target == 0) {
       return 0;
     }
     return (currentValue / target).clamp(0, 1).toDouble();
@@ -135,10 +161,18 @@ class Goal {
     DateTime? endDate,
     double? targetValue,
     double? currentValue,
+    bool? needsReview,
+    double? adherenceRate,
     String? unit,
     int? frequency,
     GoalPeriod? period,
     int? durationMinutes,
+    List<int>? availableWeekdays,
+    double? dailyCap,
+    bool clearDailyCap = false,
+    double? minutesPerUnit,
+    bool clearMinutesPerUnit = false,
+    int? priority,
     GoalStatus? status,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -154,10 +188,18 @@ class Goal {
       endDate: endDate ?? this.endDate,
       targetValue: targetValue ?? this.targetValue,
       currentValue: currentValue ?? this.currentValue,
+      needsReview: needsReview ?? this.needsReview,
+      adherenceRate: adherenceRate ?? this.adherenceRate,
       unit: unit ?? this.unit,
       frequency: frequency ?? this.frequency,
       period: period ?? this.period,
       durationMinutes: durationMinutes ?? this.durationMinutes,
+      availableWeekdays: availableWeekdays ?? this.availableWeekdays,
+      dailyCap: clearDailyCap ? null : dailyCap ?? this.dailyCap,
+      minutesPerUnit: clearMinutesPerUnit
+          ? null
+          : minutesPerUnit ?? this.minutesPerUnit,
+      priority: priority ?? this.priority,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
@@ -176,10 +218,15 @@ class Goal {
       'end_date': endDate?.toIso8601String(),
       'target_value': targetValue,
       'current_value': currentValue,
+      'needs_review': needsReview ? 1 : 0,
       'unit': unit,
       'frequency': frequency,
       'period': period?.value,
       'duration_minutes': durationMinutes,
+      'available_weekdays': jsonEncode(availableWeekdays),
+      'daily_cap': dailyCap,
+      'minutes_per_unit': minutesPerUnit,
+      'priority': priority,
       'status': status.value,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -198,10 +245,17 @@ class Goal {
       endDate: _parseDate(map['end_date']),
       targetValue: (map['target_value'] as num?)?.toDouble(),
       currentValue: (map['current_value'] as num?)?.toDouble() ?? 0,
+      needsReview: map['needs_review'] == 1,
       unit: map['unit'] as String?,
       frequency: (map['frequency'] as num?)?.toInt(),
       period: _parsePeriod(map['period']),
       durationMinutes: map['duration_minutes'] as int?,
+      availableWeekdays:
+          (jsonDecode(map['available_weekdays'] as String? ?? '[]') as List)
+              .cast<int>(),
+      dailyCap: (map['daily_cap'] as num?)?.toDouble(),
+      minutesPerUnit: (map['minutes_per_unit'] as num?)?.toDouble(),
+      priority: (map['priority'] as num?)?.toInt() ?? 0,
       status: GoalStatus.fromValue(map['status']! as String),
       createdAt: DateTime.parse(map['created_at']! as String),
       updatedAt: DateTime.parse(map['updated_at']! as String),

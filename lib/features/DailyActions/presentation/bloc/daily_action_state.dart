@@ -9,6 +9,9 @@ class DailyActionState {
     this.errorMessage,
     this.startDate,
     this.endDate,
+    this.hasOlderOverdue = false,
+    this.infeasibleGoalIds = const {},
+    this.scheduleConflicts = const [],
   });
 
   final DailyActionStatusState status;
@@ -16,6 +19,13 @@ class DailyActionState {
   final String? errorMessage;
   final DateTime? startDate;
   final DateTime? endDate;
+
+  /// Whether older overdue actions exist beyond the loaded window.
+  final bool hasOlderOverdue;
+  final Set<String> infeasibleGoalIds;
+
+  /// Work the priority budget pass could not place before its deadline.
+  final List<ScheduleConflict> scheduleConflicts;
 
   bool get isLoading => status == DailyActionStatusState.loading;
   int get completedCount => actions
@@ -28,6 +38,9 @@ class DailyActionState {
     String? errorMessage,
     DateTime? startDate,
     DateTime? endDate,
+    bool? hasOlderOverdue,
+    Set<String>? infeasibleGoalIds,
+    List<ScheduleConflict>? scheduleConflicts,
     bool clearError = false,
   }) {
     return DailyActionState(
@@ -36,6 +49,9 @@ class DailyActionState {
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
+      hasOlderOverdue: hasOlderOverdue ?? this.hasOlderOverdue,
+      infeasibleGoalIds: infeasibleGoalIds ?? this.infeasibleGoalIds,
+      scheduleConflicts: scheduleConflicts ?? this.scheduleConflicts,
     );
   }
 }

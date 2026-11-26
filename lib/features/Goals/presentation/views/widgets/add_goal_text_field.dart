@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
@@ -17,8 +18,10 @@ class AddGoalTextField extends StatelessWidget {
     this.keyboardType,
     this.controller,
     this.validator,
+    this.readable = false,
   });
 
+  final bool readable;
   final String label;
   final String hintText;
   final bool isRequired;
@@ -37,14 +40,14 @@ class AddGoalTextField extends StatelessWidget {
               keyboardType: keyboardType,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: validator ?? (isRequired ? _requiredValidator : null),
-              decoration: _inputDecoration,
+              decoration: _inputDecoration(context),
             )
           : TextFormField(
               controller: controller,
               keyboardType: keyboardType,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: validator ?? (isRequired ? _requiredValidator : null),
-              decoration: _inputDecoration,
+              decoration: _inputDecoration(context),
             ),
     );
   }
@@ -53,26 +56,38 @@ class AddGoalTextField extends StatelessWidget {
     return value == null || value.trim().isEmpty ? '$label is required' : null;
   }
 
-  InputDecoration get _inputDecoration {
+  InputDecoration _inputDecoration(BuildContext context) {
     return InputDecoration(
       contentPadding: _fieldPadding,
-      labelText: isRequired ? '$label *' : '$label (Optional)',
-      labelStyle: Styles.textStyle14.copyWith(color: Colors.grey[400]),
+      labelText: isRequired ? '$label *' : label,
+      labelStyle: Styles.textStyle14(context).copyWith(
+        color: readable
+            ? Theme.of(context).colorScheme.onSurfaceVariant
+            : Colors.grey[400],
+      ),
       floatingLabelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => Styles.textStyle14.copyWith(
-          color: states.contains(WidgetState.error) ? Colors.red : primaryColor,
+        (states) => Styles.textStyle14(context).copyWith(
+          color: states.contains(WidgetState.error)
+              ? Colors.red
+              : (readable
+                    ? Theme.of(context).colorScheme.onSurface
+                    : primaryColor),
         ),
       ),
       hintText: hintText,
-      hintStyle: Styles.textStyle14.copyWith(
-        color: Colors.grey[400],
+      helperText: isRequired ? null : context.l10n.optionalField,
+      helperMaxLines: 2,
+      hintStyle: Styles.textStyle14(context).copyWith(
+        color: readable
+            ? Theme.of(context).colorScheme.onSurfaceVariant
+            : Colors.grey[400],
         fontWeight: FontWeight.normal,
       ),
       focusedBorder: _border(primaryColor),
       enabledBorder: _border(_enabledBorderColor),
       errorBorder: _border(Colors.red),
       focusedErrorBorder: _border(Colors.red),
-      errorStyle: Styles.textStyle12.copyWith(color: Colors.red),
+      errorStyle: Styles.textStyle12(context).copyWith(color: Colors.red),
       border: _border(Colors.grey),
     );
   }

@@ -24,11 +24,15 @@ class SettingsBanner extends StatelessWidget {
           children: [
             Text(
               "Stay Focused,",
-              style: Styles.textStyle14.copyWith(fontWeight: FontWeight.normal),
+              style: Styles.textStyle14(
+                context,
+              ).copyWith(fontWeight: FontWeight.normal),
             ),
             Text(
               "Keep Executing.",
-              style: Styles.textStyle14.copyWith(fontWeight: FontWeight.normal),
+              style: Styles.textStyle14(
+                context,
+              ).copyWith(fontWeight: FontWeight.normal),
             ),
           ],
         ),

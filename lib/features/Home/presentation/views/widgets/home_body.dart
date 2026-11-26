@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
@@ -21,16 +22,26 @@ class HomeBody extends StatelessWidget {
         final activeGoals = state.goals
             .where((goal) => goal.status == GoalStatus.active)
             .toList();
-        final onTrackCount = state.goalsForFilter(1).length;
-        final atRiskCount = state.goalsForFilter(3).length;
-        final offTrackCount = state.goalsForFilter(2).length;
-        final overallProgress = state.goals.isEmpty
+        // Buckets count only goals currently being worked on: a
+        // completed goal must not inflate "on track", and only those
+        // goals count toward the overall average. Finished goals get
+        // their own Completed bucket.
+        final onTrackCount = state.countWithStatus(
+          GoalScheduleStatus.onTrack,
+        );
+        final atRiskCount = state.countWithStatus(GoalScheduleStatus.atRisk);
+        final offTrackCount = state.countWithStatus(
+          GoalScheduleStatus.offTrack,
+        );
+        final completedCount = state.completedGoals.length;
+        final countedGoals = state.summaryCountedGoals;
+        final overallProgress = countedGoals.isEmpty
             ? 0.0
-            : state.goals.fold<double>(
+            : countedGoals.fold<double>(
                     0,
                     (total, goal) => total + goal.progress,
                   ) /
-                  state.goals.length;
+                  countedGoals.length;
 
         return SafeArea(
           child: Padding(
@@ -38,6 +49,11 @@ class HomeBody extends StatelessWidget {
             child: Column(
               children: [
                 const WelcomeWidget(),
+                if (state.goals.any((g) => g.needsReview))
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(context.l10n.progressNeedsReview),
+                  ),
                 const SizedBox(height: 20),
                 SummaryBox(
                   progress: overallProgress,
@@ -45,10 +61,14 @@ class HomeBody extends StatelessWidget {
                     onTrackCount: onTrackCount,
                     atRiskCount: atRiskCount,
                     offTrackCount: offTrackCount,
+                    completedCount: completedCount,
                   ),
                   title: Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Text('Overall Progress', style: Styles.textStyle14),
+                    child: Text(
+                      context.l10n.overallProgress,
+                      style: Styles.textStyle14(context),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -59,7 +79,7 @@ class HomeBody extends StatelessWidget {
                       const SizedBox(height: 10),
                       Expanded(
                         child: activeGoals.isEmpty
-                            ? const Center(child: Text('No active goals yet.'))
+                            ? Center(child: Text(context.l10n.noActiveGoals))
                             : ListView.builder(
                                 itemCount: activeGoals.length,
                                 itemBuilder: (context, index) {

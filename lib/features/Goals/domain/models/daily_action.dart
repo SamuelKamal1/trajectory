@@ -8,6 +8,7 @@ class DailyAction {
     required this.plannedValue,
     required this.unit,
     this.completedValue = 0,
+    this.progressCredit,
     this.status = DailyActionStatus.planned,
     this.completedAt,
     DateTime? createdAt,
@@ -37,6 +38,12 @@ class DailyAction {
         'Completed value must be between zero and planned value',
       );
     }
+    if (progressCredit != null &&
+        (!progressCredit!.isFinite ||
+            progressCredit! < 0 ||
+            progressCredit! > completedValue)) {
+      throw ArgumentError('Invalid task progress credit');
+    }
     if (unit.trim().isEmpty) {
       throw ArgumentError.value(unit, 'unit', 'Unit cannot be empty');
     }
@@ -47,6 +54,7 @@ class DailyAction {
   final DateTime actionDate;
   final double plannedValue;
   final double completedValue;
+  final double? progressCredit;
   final String unit;
   final DailyActionStatus status;
   final DateTime? completedAt;
@@ -101,6 +109,7 @@ class DailyAction {
       'action_date': actionDate.toIso8601String(),
       'planned_value': plannedValue,
       'completed_value': completedValue,
+      'progress_credit': progressCredit,
       'unit': unit,
       'status': status.value,
       'completed_at': completedAt?.toIso8601String(),
@@ -116,6 +125,7 @@ class DailyAction {
       actionDate: DateTime.parse(map['action_date']! as String),
       plannedValue: (map['planned_value']! as num).toDouble(),
       completedValue: (map['completed_value'] as num?)?.toDouble() ?? 0,
+      progressCredit: (map['progress_credit'] as num?)?.toDouble(),
       unit: map['unit']! as String,
       status: _statusFromValue(map['status']! as String),
       completedAt: _parseDate(map['completed_at']),

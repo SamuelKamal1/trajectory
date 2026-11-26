@@ -2,7 +2,8 @@ enum DailyActionStatus {
   planned('planned'),
   completed('completed'),
   skipped('skipped'),
-  missed('missed');
+  missed('missed'),
+  rescheduled('rescheduled');
 
   const DailyActionStatus(this.value);
 

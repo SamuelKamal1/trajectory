@@ -38,26 +38,57 @@ class GoalState {
     return goalsForFilter(selectedFilter);
   }
 
+  /// Goals that count toward summaries: active and not needing review.
+  /// Completed goals are no longer being worked on, so they must not
+  /// appear in progress averages or status buckets.
+  List<Goal> get summaryCountedGoals {
+    return goals
+        .where(
+          (goal) => !goal.needsReview && goal.status == GoalStatus.active,
+        )
+        .toList();
+  }
+
+  /// Finished goals, shown in their own bucket on home and under the
+  /// "Completed" chip on the goals screen.
+  List<Goal> get completedGoals {
+    return goals.where((goal) => goal.isCompleted).toList();
+  }
+
+  /// Active goals whose schedule status is [bucket], computed with the
+  /// same [scheduleStatus] the goal tiles display, so a summary bucket
+  /// can never contradict a tile.
+  int countWithStatus(GoalScheduleStatus bucket) {
+    return summaryCountedGoals
+        .where((goal) => scheduleStatus(goal) == bucket)
+        .length;
+  }
+
   List<Goal> goalsForFilter(int filter) {
     if (filter == 0) {
       return goals;
     }
+    // Completed goals have their own chip.
+    if (filter == 4) {
+      return completedGoals;
+    }
 
     return goals.where((goal) {
-      final expectedProgress = _expectedProgress(goal);
-      final isOnTrack = goal.isCompleted || goal.progress >= expectedProgress;
-      final isAtRisk =
-          !isOnTrack &&
-          _daysUntilDue(goal) != null &&
-          _daysUntilDue(goal)! <= 7;
-
+      if (goal.needsReview) return false;
+      // Only goals currently being worked on belong in a status chip:
+      // a completed goal under "On track" reads as a wrong count.
+      // Completed goals remain visible under "All" and "Completed".
+      // Single source of truth: the same scheduleStatus the goal tiles
+      // display, so chips can never contradict a tile's status.
+      if (goal.status != GoalStatus.active) return false;
+      final status = scheduleStatus(goal);
       switch (filter) {
         case 1:
-          return isOnTrack;
+          return status == GoalScheduleStatus.onTrack;
         case 2:
-          return !isOnTrack && !isAtRisk;
+          return status == GoalScheduleStatus.offTrack;
         case 3:
-          return isAtRisk;
+          return status == GoalScheduleStatus.atRisk;
         default:
           return true;
       }
@@ -79,31 +110,15 @@ class GoalState {
     );
   }
 
-  double _expectedProgress(Goal goal) {
-    final dueDate = goal.deadline ?? goal.endDate;
-    if (dueDate == null) {
-      return 0.5;
-    }
-
-    final totalDuration = dueDate.difference(goal.startDate).inSeconds;
-    if (totalDuration <= 0) {
-      return goal.isCompleted ? 1 : 0;
-    }
-
-    final elapsed = DateTime.now().toUtc().difference(goal.startDate).inSeconds;
-    return (elapsed / totalDuration).clamp(0, 1).toDouble();
-  }
-
-  int? _daysUntilDue(Goal goal) {
-    final dueDate = goal.deadline ?? goal.endDate;
-    if (dueDate == null) {
-      return null;
-    }
-    return dueDate.difference(DateTime.now().toUtc()).inDays;
-  }
-
   GoalScheduleStatus scheduleStatus(Goal goal) {
-    if (goal.type != GoalType.quantitative || goal.targetValue == null) {
+    if (goal.type == GoalType.recurring) {
+      return goal.isCompleted
+          ? GoalScheduleStatus.completed
+          : goal.progress >= 1
+          ? GoalScheduleStatus.onTrack
+          : GoalScheduleStatus.offTrack;
+    }
+    if (goal.targetValue == null) {
       return goal.isCompleted
           ? GoalScheduleStatus.completed
           : GoalScheduleStatus.onTrack;
@@ -117,8 +132,19 @@ class GoalState {
     }
     final today = _calendarDate(DateTime.now());
     final start = _calendarDate(goal.startDate);
-    final totalDays = dueDate.difference(start).inDays + 1;
-    final elapsedDays = today.difference(start).inDays + 1;
+    var totalDays = 0;
+    var elapsedDays = 0;
+    for (
+      var day = start;
+      !day.isAfter(dueDate);
+      day = day.add(const Duration(days: 1))
+    ) {
+      if (goal.availableWeekdays.isEmpty ||
+          goal.availableWeekdays.contains(day.weekday)) {
+        totalDays++;
+        if (day.isBefore(today)) elapsedDays++;
+      }
+    }
     final expected = totalDays <= 0
         ? 0
         : (elapsedDays.clamp(0, totalDays) / totalDays);

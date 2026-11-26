@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/app_banner.dart';
@@ -25,14 +26,16 @@ class GoalDetailsBanner extends StatelessWidget {
         ),
         child: Text(
           goal.type == GoalType.quantitative
-              ? 'Quantity Goal'
-              : 'Recurring Habit',
-          style: Styles.textStyle12.copyWith(color: Colors.black54),
+              ? context.l10n.quantityGoal
+              : context.l10n.recurringHabit,
+          style: Styles.textStyle12(
+            context,
+          ).copyWith(color: Theme.of(context).colorScheme.onSurface),
         ),
       ),
       description: goal.category == null
-          ? (goal.description ?? 'No description provided.')
-          : '${goal.category} • ${goal.description ?? 'No description provided.'}',
+          ? (goal.description ?? context.l10n.noDescriptionProvided)
+          : '${goal.category} • ${goal.description ?? context.l10n.noDescriptionProvided}',
     );
   }
 }

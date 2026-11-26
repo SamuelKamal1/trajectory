@@ -69,16 +69,19 @@ void main() {
       );
 
       expect(result.actions, hasLength(3));
+      expect(result.actions.map((action) => action.actionDate), [
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 2),
+        DateTime.utc(2026, 1, 3),
+      ]);
       expect(
-        result.actions.map((action) => action.actionDate),
-        [
-          DateTime.utc(2026, 1, 1),
-          DateTime.utc(2026, 1, 2),
-          DateTime.utc(2026, 1, 3),
-        ],
+        result.actions.every((action) => action.unit == 'minutes'),
+        isTrue,
       );
-      expect(result.actions.every((action) => action.unit == 'minutes'), isTrue);
-      expect(result.actions.every((action) => action.plannedValue == 30), isTrue);
+      expect(
+        result.actions.every((action) => action.plannedValue == 30),
+        isTrue,
+      );
     });
 
     test('creates weekly recurring occurrences within each week', () {
@@ -91,15 +94,12 @@ void main() {
       );
 
       expect(result.actions, hasLength(4));
-      expect(
-        result.actions.map((action) => action.actionDate),
-        [
-          DateTime.utc(2026, 1, 2),
-          DateTime.utc(2026, 1, 4),
-          DateTime.utc(2026, 1, 9),
-          DateTime.utc(2026, 1, 11),
-        ],
-      );
+      expect(result.actions.map((action) => action.actionDate), [
+        DateTime.utc(2026, 1, 2),
+        DateTime.utc(2026, 1, 6),
+        DateTime.utc(2026, 1, 9),
+        DateTime.utc(2026, 1, 13),
+      ]);
     });
 
     test('creates one deterministic action per inclusive day', () {
@@ -112,9 +112,9 @@ void main() {
         DateTime.utc(2026, 1, 3),
       ]);
       expect(result.actions.map((action) => action.plannedValue), [
-        3.34,
-        3.33,
-        3.33,
+        4.0,
+        3.0,
+        3.0,
       ]);
       expect(result.actions.map((action) => action.id), [
         'goal-1-2026-01-01',

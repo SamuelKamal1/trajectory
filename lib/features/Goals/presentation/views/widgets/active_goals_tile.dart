@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/date_format.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
-import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 
 class ActiveGoalsTile extends StatelessWidget {
   const ActiveGoalsTile({super.key, required this.goal});
@@ -17,7 +18,6 @@ class ActiveGoalsTile extends StatelessWidget {
     final deadline = currentGoal.deadline;
     final isCompleted = currentGoal.isCompleted;
     final progressColor = primaryColor;
-    final scheduleStatus = GoalState().scheduleStatus(currentGoal);
 
     return Row(
       children: [
@@ -49,42 +49,46 @@ class ActiveGoalsTile extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Styles.textStyle14.copyWith(
-                        color: isCompleted ? primaryColor : null,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    scheduleStatus.label,
-                    style: Styles.textStyle12.copyWith(
-                      color: _statusColor(scheduleStatus),
-                      fontWeight: FontWeight.bold,
+                      style: Styles.textStyle14(
+                        context,
+                      ).copyWith(color: isCompleted ? primaryColor : null),
                     ),
                   ),
                 ],
               ),
+              if (currentGoal.type == GoalType.recurring)
+                Text(
+                  context.l10n.adherenceToDate,
+                  style: Styles.textStyle12(context),
+                ),
               const SizedBox(height: 5),
               LinearProgressIndicator(
                 borderRadius: BorderRadius.circular(10),
                 value: progress,
                 color: progressColor,
-                backgroundColor: Colors.grey[300],
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest,
               ),
               const SizedBox(height: 5),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    deadline == null
-                        ? (currentGoal.endDate == null
-                              ? 'No end date'
-                              : 'Ends: ${_formatDate(currentGoal.endDate!)}')
-                        : 'Deadline: ${_formatDate(deadline)}',
-                    style: Styles.textStyle12,
-                  ),
-                  Text(
-                    '${(progress * 100).round()}%',
-                    style: Styles.textStyle12.copyWith(color: progressColor),
+                  Expanded(
+                    child: Text(
+                      deadline == null
+                          ? (currentGoal.endDate == null
+                                ? context.l10n.noEndDate
+                                : context.l10n.endsDate(
+                                    _formatDate(context, currentGoal.endDate!),
+                                  ))
+                          : context.l10n.deadlineDate(
+                              _formatDate(context, deadline),
+                            ),
+                      style: Styles.textStyle12(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -93,27 +97,19 @@ class ActiveGoalsTile extends StatelessWidget {
         ),
         const SizedBox(width: 15),
         Text(
-          '${(progress * 100).round()}%',
-          style: Styles.textStyle14.copyWith(
-            color: progressColor,
-            fontWeight: FontWeight.bold,
-          ),
+          currentGoal.needsReview
+              ? context.l10n.needsReview
+              : '${(progress * 100).round()}%',
+          style: Styles.textStyle14(
+            context,
+          ).copyWith(color: progressColor, fontWeight: FontWeight.bold),
         ),
       ],
     );
   }
 
-  String _formatDate(DateTime date) => '${date.year}-${date.month}-${date.day}';
-
-  Color _statusColor(GoalScheduleStatus status) {
-    switch (status) {
-      case GoalScheduleStatus.completed:
-      case GoalScheduleStatus.onTrack:
-        return primaryColor;
-      case GoalScheduleStatus.atRisk:
-        return Colors.orange.shade800;
-      case GoalScheduleStatus.offTrack:
-        return Colors.red.shade700;
-    }
-  }
+  String _formatDate(BuildContext context, DateTime date) => formatShortDate(
+    date,
+    locale: Localizations.localeOf(context).languageCode,
+  );
 }

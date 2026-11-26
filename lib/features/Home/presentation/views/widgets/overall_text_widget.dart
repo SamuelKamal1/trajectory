@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 
 class OverallText extends StatelessWidget {
@@ -7,11 +8,13 @@ class OverallText extends StatelessWidget {
     required this.onTrackCount,
     required this.atRiskCount,
     required this.offTrackCount,
+    required this.completedCount,
   });
 
   final int onTrackCount;
   final int atRiskCount;
   final int offTrackCount;
+  final int completedCount;
 
   @override
   Widget build(BuildContext context) {
@@ -20,11 +23,13 @@ class OverallText extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('On Track'),
+            Text(context.l10n.onTrack),
             const SizedBox(height: 10),
-            const Text('At Risk'),
+            Text(context.l10n.atRisk),
             const SizedBox(height: 10),
-            const Text('Off Track'),
+            Text(context.l10n.offTrack),
+            const SizedBox(height: 10),
+            Text(context.l10n.completed),
           ],
         ),
         const SizedBox(width: 70),
@@ -35,6 +40,8 @@ class OverallText extends StatelessWidget {
             Text('$atRiskCount', style: TextStyle(color: Colors.orange)),
             const SizedBox(height: 10),
             Text('$offTrackCount', style: TextStyle(color: Colors.red)),
+            const SizedBox(height: 10),
+            Text('$completedCount', style: TextStyle(color: Colors.green)),
           ],
         ),
       ],

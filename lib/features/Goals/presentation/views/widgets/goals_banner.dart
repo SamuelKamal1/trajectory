@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/image_cache.dart';
 import 'package:trajectory/core/utils/styles.dart';
@@ -19,10 +20,18 @@ class GoalsBanner extends StatelessWidget {
         .where((goal) => goal.status == GoalStatus.active)
         .length;
     final completedGoals = goals.where((goal) => goal.isCompleted).length;
-    final progress = goals.isEmpty
+    // Average only goals currently being worked on; a completed goal
+    // sitting at 100% must not lift the average.
+    final countedGoals = goals
+        .where((g) => !g.needsReview && g.status == GoalStatus.active)
+        .toList();
+    final progress = countedGoals.isEmpty
         ? 0
-        : goals.fold<double>(0, (total, goal) => total + goal.progress) /
-              goals.length;
+        : countedGoals.fold<double>(
+                0,
+                (total, goal) => total + goal.progress,
+              ) /
+              countedGoals.length;
 
     return Container(
       decoration: BoxDecoration(
@@ -44,18 +53,23 @@ class GoalsBanner extends StatelessWidget {
               children: [
                 Text(
                   goals.isEmpty
-                      ? 'No goals yet.'
-                      : 'You have $activeGoals active '
-                            '${activeGoals == 1 ? 'goal' : 'goals'}.',
-                  style: Styles.textStyle14,
+                      ? context.l10n.noGoalsYet
+                      : context.l10n.activeGoalsCount(activeGoals),
+                  style: Styles.textStyle14(context),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  goals.isEmpty
-                      ? 'Create your first goal and start building your future!'
-                      : '$completedGoals completed • '
-                            '${(progress * 100).round()}% average progress',
-                  style: Styles.textStyle12.copyWith(color: Colors.black54),
+                  goals.any((g) => g.needsReview)
+                      ? context.l10n.needsReview
+                      : goals.isEmpty
+                      ? context.l10n.createFirstGoal
+                      : context.l10n.completedSummary(
+                          completedGoals,
+                          (progress * 100).round(),
+                        ),
+                  style: Styles.textStyle12(
+                    context,
+                  ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                 ),
               ],
             ),

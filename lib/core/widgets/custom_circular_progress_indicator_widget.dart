@@ -25,7 +25,7 @@ class CustomCircularProgressIndicator extends StatelessWidget {
         ),
         Text(
           '${(progress.clamp(0, 1) * 100).round()}%',
-          style: Styles.textStyle18,
+          style: Styles.textStyle18(context),
         ),
       ],
     );

@@ -1,0 +1,422 @@
+{
+  "appTitle": "Trajectory",
+  "onboardingWelcomeTitle": "مرحبًا بك في Trajectory",
+  "onboardingTrackTitle": "تتبّع تقدّمك",
+  "onboardingAchieveTitle": "حقّق أهدافك",
+  "next": "التالي",
+  "back": "رجوع",
+  "welcome": "مرحبًا",
+  "welcomeTagline": "مستعد لتحقيق بعض التقدّم؟",
+  "todayPrefix": "اليوم، ",
+  "overallProgress": "التقدّم الإجمالي",
+  "onTrack": "على المسار",
+  "atRisk": "في خطر",
+  "offTrack": "متعثّر",
+  "onTrackLower": "على المسار",
+  "atRiskLower": "في خطر",
+  "offTrackLower": "متعثّر",
+  "activeGoals": "الأهداف النشطة",
+  "seeAll": "عرض الكل",
+  "navHome": "الرئيسية",
+  "navGoals": "الأهداف",
+  "navDailyActions": "المهام اليومية",
+  "actionsSummary": "{completed} من {total} مكتمل",
+  "@actionsSummary": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "navSettings": "الإعدادات",
+  "today": "اليوم",
+  "overdue": "متأخرة",
+  "noActionsToday": "لا توجد مهام مخططة لليوم.",
+  "noActiveGoals": "لا توجد أهداف نشطة بعد.",
+  "noGoalsMatchFilter": "لا توجد أهداف تطابق هذا المرشح.",
+  "showOlderOverdue": "عرض المهام المتأخرة الأقدم",
+  "retry": "إعادة المحاولة",
+  "addGoal": "إضافة هدف",
+  "editGoal": "تعديل الهدف",
+  "deleteGoal": "حذف الهدف",
+  "deleteGoalConfirm": "هل تريد حذف الهدف؟",
+  "discardGoal": "تجاهل الهدف",
+  "cancel": "إلغاء",
+  "done": "تم",
+  "saveChanges": "حفظ التغييرات",
+  "saveProgress": "حفظ التقدّم",
+  "updateProgress": "تحديث التقدّم",
+  "skipAction": "تخطي المهمة",
+  "undo": "تراجع",
+  "complete": "إكمال",
+  "completed": "مكتمل",
+  "active": "نشط",
+  "status": "الحالة",
+  "progress": "التقدّم",
+  "target": "القيمة المستهدفة",
+  "currentProgress": "التقدّم الحالي",
+  "targetValue": "القيمة المستهدفة",
+  "currentValue": "القيمة الحالية",
+  "unit": "الوحدة",
+  "type": "النوع",
+  "category": "الفئة",
+  "schedule": "الجدول",
+  "period": "الفترة",
+  "startDate": "تاريخ البدء",
+  "deadline": "الموعد النهائي",
+  "duration": "المدة",
+  "durationMinutes": "المدة بالدقائق",
+  "occurrences": "مرات التكرار",
+  "notes": "الملاحظات",
+  "selectDate": "اختر التاريخ",
+  "selectPeriod": "اختر الفترة",
+  "noEndDate": "بلا تاريخ انتهاء",
+  "notSet": "غير محدد",
+  "quantitative": "كمّي",
+  "recurring": "متكرر",
+  "habit": "عادة",
+  "quantityGoal": "هدف كمّي",
+  "recurringHabit": "عادة متكررة",
+  "daily": "يومي",
+  "weekly": "أسبوعي",
+  "monthly": "شهري",
+  "quantity": "الكمية",
+  "goalDetails": "تفاصيل الهدف",
+  "requiredDailyPace": "الوتيرة اليومية المطلوبة",
+  "completedDays": "الأيام المكتملة",
+  "missedDays": "الأيام الفائتة",
+  "notEnoughProgress": "لا يوجد تقدّم كافٍ بعد",
+  "dangerZone": "منطقة الخطر",
+  "exportData": "تصدير البيانات",
+  "importData": "استيراد البيانات",
+  "backupExported": "تم تصدير النسخة الاحتياطية",
+  "copyBackup": "نسخ النسخة الاحتياطية",
+  "importBackupConfirm": "هل تريد استيراد نسخة احتياطية؟",
+  "chooseFile": "اختر ملفًا",
+  "notifications": "الإشعارات",
+  "dailyReminder": "التذكير اليومي",
+  "dailyReminderTime": "مواعيد تذكير الأهداف",
+  "theme": "السمة",
+  "themeSystem": "حسب النظام",
+  "themeLight": "فاتح",
+  "themeDark": "داكن",
+  "noGoalSelected": "لم يتم اختيار هدف",
+  "goalTitleEmpty": "لا يمكن أن يكون عنوان الهدف فارغًا",
+  "itemTitleEmpty": "لا يمكن أن يكون عنوان العنصر فارغًا",
+  "targetMustBePositive": "يجب أن تكون القيمة المستهدفة أكبر من صفر",
+  "targetCannotBeNegative": "لا يمكن أن تكون القيمة المستهدفة سالبة",
+  "currentCannotBeNegative": "لا يمكن أن تكون القيمة الحالية سالبة",
+  "quantitativeRequiresUnit": "الأهداف الكمّية تتطلب وحدة",
+  "unitCannotBeEmpty": "لا يمكن أن تكون الوحدة فارغة",
+  "startDateRequired": "تاريخ البدء مطلوب",
+  "deadlineBeforeStart": "لا يمكن أن يكون الموعد النهائي قبل تاريخ البدء",
+  "recurringRequiresEndDate": "الأهداف المتكررة تتطلب تاريخ انتهاء",
+  "durationMustBePositive": "يجب أن تكون المدة أكبر من صفر",
+  "periodRequired": "الفترة مطلوبة",
+  "actionIdEmpty": "لا يمكن أن يكون معرّف المهمة فارغًا",
+  "language": "اللغة",
+  "languageSystem": "حسب النظام",
+  "forecastCompletion": "الإكمال المتوقع",
+  "importMergeHint": "يتم دمج الأهداف حسب المعرّف: الهدف الذي له نفس المعرّف ومهامه سيتم استبدالها. الأهداف غير الموجودة في النسخة الاحتياطية تبقى كما هي.",
+  "filterAll": "الكل",
+  "welcomeBack": "بعودتك",
+  "getStarted": "ابدأ الآن",
+  "onboardingWelcomeDesc": "رحلتك نحو النجاح تبدأ من هنا.",
+  "onboardingTrackDesc": "راقب نموّك وإنجازاتك.",
+  "onboardingAchieveDesc": "حدّد أهدافك واصعد إلى مستويات جديدة.",
+  "skipped": "تم تخطيه",
+  "goalAction": "مهمة الهدف",
+  "hintOccurrences": "كم مرة في كل فترة؟",
+  "hintDurationMinutes": "أدخل المدة بالدقائق",
+  "endDate": "تاريخ الانتهاء",
+  "wholeNumberError": "يجب أن تكون القيمة عددًا صحيحًا أكبر من صفر",
+  "goalType": "نوع الهدف",
+  "quantitativeDesc": "صفحات، دروس، كتب",
+  "recurringDesc": "قراءة، رياضة، عادات",
+  "noGoalsYet": "لا توجد أهداف بعد.",
+  "activeGoalsCount": "لديك {count} {count, plural, =1{هدف نشط} =2{هدفان نشطان} few{أهداف نشطة} many{هدفًا نشطًا} other{هدف نشط}}.",
+  "@activeGoalsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "createFirstGoal": "أنشئ هدفك الأول وابدأ في بناء مستقبلك!",
+  "completedSummary": "{completed} مكتمل • متوسط التقدّم {percent}%",
+  "@completedSummary": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "selectGoalToView": "اختر هدفًا لعرض تفاصيله.",
+  "noActionPlannedToday": "لا توجد مهمة مخططة لليوم.",
+  "frequency": "التكرار",
+  "forecastedCompletion": "الإكمال المتوقع",
+  "noDescriptionProvided": "لا يوجد وصف.",
+  "goalTitleLabel": "عنوان الهدف",
+  "hintGoalTitle": "أدخل عنوان الهدف",
+  "hintNotes": "أضف ملاحظات أو وصفًا لهدفك",
+  "hintCategory": "دراسة، صحة، عمل...",
+  "endsDate": "ينتهي: {date}",
+  "@endsDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineDate": "الموعد النهائي: {date}",
+  "@deadlineDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "goalAddedSuccess": "تمت إضافة الهدف بنجاح",
+  "goalUpdatedSuccess": "تم تحديث الهدف بنجاح",
+  "deleteGoalMessage": "سيتم حذف \"{title}\" نهائيًا.",
+  "@deleteGoalMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "currentUnit": "القيمة الحالية: {unit}",
+  "@currentUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "hintEnterProgress": "أدخل التقدّم",
+  "enterValueZeroOrMore": "أدخل قيمة صفر أو أكبر",
+  "cannotExceedTarget": "لا يمكن أن تتجاوز الهدف ({target})",
+  "@cannotExceedTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "enterTargetValue": "أدخل القيمة المستهدفة",
+  "hintUnit": "دروس، صفحات، كتب...",
+  "enterCurrentValue": "أدخل القيمة الحالية",
+  "mustBePositive": "يجب أن تكون {label} أكبر من صفر",
+  "@mustBePositive": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "labelCannotBeNegative": "لا يمكن أن تكون {label} سالبة",
+  "@labelCannotBeNegative": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "currentExceedsTarget": "لا يمكن أن تتجاوز القيمة الحالية القيمة المستهدفة",
+  "goalCompletedTitle": "الهدف اكتمل 🎉",
+  "goalCompletedMessage": "خلّصت «{goal}». تحب تسيبه مكتمل، ولا تؤرشفه، ولا تحذفه؟",
+  "goalCompletedKeep": "سيبه مكتمل",
+  "goalCompletedDeleteConfirm": "تحذف «{goal}» نهائيًا؟ سجله وإنجازاته هيتحذفوا.",
+  "mustBeZeroOrMore": "يجب أن تكون {label} صفرًا أو أكبر",
+  "@mustBeZeroOrMore": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "exportSavedTo": "تم حفظ نسختك الاحتياطية في:\n{path}\n\nيمكنك أيضًا نسخ نص النسخة الاحتياطية والاحتفاظ به في مكان آمن.",
+  "@exportSavedTo": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "exportFailed": "فشل التصدير: {error}",
+  "@exportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "importMergeExplanation": "تتم إضافة الأهداف من النسخة الاحتياطية إلى بياناتك.\n\nإذا كان هدف في النسخة الاحتياطية له نفس معرّف هدف موجود، فسيتم استبدال الهدف الموجود ومهامه بنسخة النسخة الاحتياطية. الأهداف غير الموجودة في النسخة الاحتياطية تبقى كما هي.",
+  "couldNotReadFile": "تعذّرت قراءة الملف المحدد.",
+  "importFailed": "فشل الاستيراد: {error}",
+  "@importFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "importedCounts": "تم استيراد {goals} من الأهداف و{actions} من المهام.",
+  "@importedCounts": {
+    "placeholders": {
+      "goals": {
+        "type": "int"
+      },
+      "actions": {
+        "type": "int"
+      }
+    }
+  },
+  "last14Days": "آخر 14 يومًا",
+  "planned": "مخطط",
+  "todaysActions": "مهام اليوم",
+  "chooseBackupLocation": "اختار مكان حفظ النسخة الاحتياطية",
+  "backupSavedToChosenLocation": "تم حفظ ملف النسخة الاحتياطية في المكان اللي اخترته. احتفظ بيه خارج التطبيق، مثلاً في التنزيلات.",
+  "importBackupText": "استيراد نسخة من النص",
+  "pasteBackupHint": "الصق نص النسخة الاحتياطية كامل اللي نسخته من التطبيق القديم.",
+  "continueLabel": "متابعة",
+  "historyUnitLocked": "اعمل هدف جديد لتغيير النوع أو الوحدة أو مدة الجلسة بعد تسجيل إنجاز. سجلّك اتحتفظ بيه.",
+  "planningLimits": "الخطة بتوزّع الشغل على أيام التقويم، ومش بتعرف قدرتك اليومية. لو المعدل مش واقعي، مدّد الموعد أو قلّل الهدف.",
+  "reminderCaveat": "المفتاح بيحفظ اختيارك، مش تأكيد وصول التذكير. راجع إذن الإشعارات وإعدادات البطارية على موبايلك.",
+  "legacyRecurrence": "جدول قديم: المواعيد محفوظة. تعديل العدد أو الفترة ينقله لمعنى عدد المرات الصحيح.",
+  "progressNeedsReview": "التقدم محتاج مراجعة لأن القيم القديمة غير متسقة. الأصل محفوظ في أرشيف الاستعادة والتصدير. ادخل الإجمالي الصحيح من تحديث التقدم؛ مفيش رقم حقيقي اتستنتج تلقائيًا.",
+  "needsReview": "محتاج مراجعة",
+  "rescheduledWork": "الشغل الكمي الفائت داخل في الخطة الجديدة. مهامه القديمة محفوظة كسجل أعيدت جدولته، ومش بتتحسب مرة تانية.",
+  "legacyCreditUnknown": "المهمة القديمة دي مفيش لها سجل احتساب موثوق. أكّد الإجمالي الصحيح من تحديث التقدم الأول، وبعدها تقدر تتراجع لو محتاج.",
+  "planChanged": "الخطة اتغيّرت. حدّث البيانات قبل تسجيل المهمة دي.",
+  "adherenceToDate": "الالتزام حتى الأيام السابقة",
+  "mixedProgressNote": "نسبة العادات هي الالتزام حتى الأيام السابقة. لو مفيش أيام مستحقة لسه، مفيش جلسات فائتة.",
+  "oldCreditNote": "الإجماليات القديمة اللي داخل الحدود اتحتفظ بيها، مش اتراجعت كحقيقة مستقلة. إلغاء إنجاز قديم من غير سجل احتساب يحتاج تأكيد الإجمالي الأول.",
+  "recurringScheduleNote": "المرات متوزعة بالتساوي داخل الفترة المختارة، حتى آخر فترة لو أقصر. ممكن أكتر من مرة في نفس اليوم. عدّل العدد أو الفترة لتغيير الخطة.",
+  "goalNotActive": "الهدف مش نشط. سجله محفوظ، لكن تسجيل إنجاز جديد متوقف.",
+  "reminderUnchecked": "لم يتم التحقق في الجلسة دي.",
+  "reminderOff": "التذكير متوقف.",
+  "reminderScheduled": "تذكير الأهداف مفعّل",
+  "reminderDenied": "إذن الإشعارات مرفوض. فعّله من إعدادات الموبايل واضغط تحقق من جديد.",
+  "reminderFailed": "تعذر جدولة التذكير أو إلغاؤه. راجع إعدادات الموبايل وحاول تاني.",
+  "reminderUnavailable": "الإشعارات غير متاحة على الجهاز ده.",
+  "reminderRecheck": "تحقق من التذكير من جديد",
+  "forecastCaveat": "ده تقدير من إجمالي التقدم على الأيام منذ البداية. التقدم الابتدائي أو اليدوي ممكن يغيّره؛ مش توقع لقدرتك المستقبلية.",
+  "planningOptions": "حدود التخطيط الاختيارية",
+  "planningOptionsHelp": "اختار الأيام المتاحة. بدون اختيار، كل الأيام متاحة. الإعداد اختياري ولا يغيّر الخطط القديمة إلا بعد حفظه.",
+  "dailyCap": "أقصى وحدات في اليوم المتاح",
+  "dailyCapHint": "اتركه فارغًا أو اكتب 0 بدون حد",
+  "capacityScope": "الحد للهدف ده، مش مجموع حمل كل أهدافك. مفيش هدف بياخد وقت من غيره تلقائيًا. لو الخطة مش بتسع، مدّد الموعد أو قلل الهدف أو غيّر الحد بنفسك.",
+  "planInfeasible": "الشغل المتبقي مش بيسع الأيام والحد اليومي. راجع الموعد أو الكمية أو الحدود. إنجازك الفعلي محفوظ.",
+  "mon": "الاثنين",
+  "tue": "الثلاثاء",
+  "wed": "الأربعاء",
+  "thu": "الخميس",
+  "fri": "الجمعة",
+  "sat": "السبت",
+  "sun": "الأحد",
+  "dailyCapShort": "الحد اليومي",
+  "planCannotFit": "الخطة مش بتسع",
+  "planRecoveryHelp": "اختار تعديل مقترح أو غيّر الحدود بنفسك. النموذج هيتغير باختيارك فقط. راجعه واحفظ من جديد؛ مفيش حاجة هتتحفظ دلوقتي.",
+  "useSuggestedDeadline": "استخدم أقرب موعد يسع الشغل",
+  "useSmallerTarget": "استخدم هدف يسع المدة",
+  "editLimits": "كمّل تعديل الأيام أو الحدود",
+  "minutesPerUnit": "دقائق لكل وحدة",
+  "estimateHint": "اختياري، من تقديرك أنت",
+  "manualPriority": "رقم الأولوية اليدوي",
+  "priorityHint": "الأصغر أولًا؛ صفر هو الافتراضي",
+  "dailyTimeBudget": "الدقائق المتاحة يوميًا",
+  "minutesBudgetHelp": "دقائق صحيحة موجبة، فارغ لإلغاء الحد",
+  "workloadTitle": "وقت اليوم والأولويات",
+  "knownTime": "الوقت المعروف المقدر",
+  "minutesLabel": "دقيقة",
+  "budgetUnset": "لم تحدد ميزانية وقت يومية.",
+  "budgetConflict": "الشغل المعروف أكبر من وقتك المتاح. راجع الأقل أولوية وعدّل موعده أو هدفه أو حدوده بنفسك.",
+  "unestimatedGoals": "أهداف بدون تقدير وقت",
+  "workloadHelp": "دي تقديراتك أنت. الشغل مجهول الوقت مش صفر. الأولوية بترتب العرض، مش بتلغي أو تنقل مهام. الميزانية والتقديرات مش بتغيّر أهدافك أو مواعيدك.",
+  "editTimeBudget": "حدد أو امسح وقتك اليومي",
+  "optionalField": "اختياري",
+  "lessThanOne": "أقل من ١",
+  "estimateHelp": "للكمي: دقائق لكل وحدة. للعادة بدون مدة: دقائق لكل جلسة. العادة ذات المدة تستخدم دقائقها المحددة. دي تقديراتك، مش قياس فعلي.",
+  "undoSkip": "تراجع عن التخطي",
+  "skipSaved": "تم التخطي. الكمية المتبقية لسه في خطتك.",
+  "skipUndone": "تم التراجع وإعادة حساب الخطة. أي تمديد وافقت عليه للموعد بيبقى زي ما هو.",
+  "skipExtendTitle": "محتاج أيام إضافية",
+  "skipExtendMessage": "الشغل المتبقي مش هيلحق الموعد الحالي. نمد الموعد إلى {date} ونعيد توزيع الخطة؟ الهدف والإنجاز الفعلي مش هيتغيروا. التراجع عن التخطي مش هيرجع الموعد القديم.",
+  "skipExtendConfirm": "مد الموعد وكمل",
+  "skipPlanHelp": "التخطي بيأجل الإجراء مش بيلغي الكمية. الأهداف الكمية بتتعوض على الأيام المتاحة؛ ولو محتاجة وقت إضافي هتختار تمد الموعد أو تلغي التخطي. العادات بتتخطى المرة دي بس.",
+  "skippedActions": "الإجراءات المتخطاة",
+  "@skipExtendMessage": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetFitOk": "بعد الحفظ، النهاردة فيه حوالي {total} دقيقة شغل معروف، جوه وقتك المتاح ({budget} دقيقة).",
+  "@budgetFitOk": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetFitOver": "بعد الحفظ، النهاردة فيه حوالي {total} دقيقة شغل معروف، أكتر من وقتك المتاح ({budget} دقيقة). قلل الحد أو مدّد الموعد أو راجع الأولويات.",
+  "@budgetFitOver": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "budget": {
+        "type": "String"
+      }
+    }
+  },
+  "postponeLowPriority": "انقل الأقل أولوية لبكرة",
+  "postponeWorking": "بيتحول...",
+  "postponeDone": "اتنقلت تبدأ من بكرة: {goals}",
+  "@postponeDone": {
+    "placeholders": {
+      "goals": {
+        "type": "String"
+      }
+    }
+  },
+  "postponeNone": "مفيش هدف كمي يتنقل. العادات بتفضل في أيامها؛ عدّل موعد أو ميزانيتك بنفسك.",
+  "priorityScheduling": "الجدولة بالأولوية والوقت",
+  "scheduleConflict": "{goal}: حوالي {minutes} دقيقة مش لاقية مكان قبل الموعد النهائي. بتتنافس مع: {competing}",
+  "@scheduleConflict": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      },
+      "competing": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleConflictNoCompetitors": "{goal}: حوالي {minutes} دقيقة مش لاقية مكان قبل الموعد النهائي.",
+  "@scheduleConflictNoCompetitors": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  }
+}

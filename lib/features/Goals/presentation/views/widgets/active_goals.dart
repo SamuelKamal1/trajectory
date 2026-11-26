@@ -17,31 +17,47 @@ class ActiveGoals extends StatelessWidget {
         itemCount: goals.length,
         itemBuilder: (context, index) {
           final goal = goals[index];
-          final isCompleted = goal.isCompleted;
 
           return GestureDetector(
             onTap: () {
               context.push(AppRouter.kDetails, extra: goal.id);
             },
-            child: Container(
-              decoration: BoxDecoration(
-                color: isCompleted
-                    ? primaryColor.withValues(alpha: 0.06)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isCompleted
-                      ? primaryColor.withValues(alpha: 0.35)
-                      : Colors.grey.withValues(alpha: 0.15),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
-              margin: const EdgeInsets.only(bottom: 15),
-              child: ActiveGoalsTile(goal: goal),
-            ),
+            child: _GoalCard(goal: goal),
           );
         },
       ),
+    );
+  }
+}
+
+/// Owns its Theme dependency. A lazy itemBuilder must not capture a parent
+/// context's scheme, or existing children keep their old surface on a switch.
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey('goal-card-${goal.id}'),
+      decoration: BoxDecoration(
+        color: goal.isCompleted
+            ? Color.alphaBlend(
+                primaryColor.withValues(alpha: 0.06),
+                scheme.surface,
+              )
+            : scheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: goal.isCompleted
+              ? primaryColor.withValues(alpha: 0.35)
+              : scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
+      margin: const EdgeInsets.only(bottom: 15),
+      child: ActiveGoalsTile(goal: goal),
     );
   }
 }

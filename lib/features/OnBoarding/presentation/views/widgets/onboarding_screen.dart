@@ -20,11 +20,11 @@ class OnBoardingScreen extends StatelessWidget {
             const SizedBox(height: 16),
             OnBoardingText(
               text: onboardingData.title,
-              style: Styles.textStyle26,
+              style: Styles.textStyle26(context),
             ),
             OnBoardingText(
               text: onboardingData.description,
-              style: Styles.textStyle16,
+              style: Styles.textStyle16(context),
             ),
             const SizedBox(height: 16),
             const Spacer(),
@@ -34,4 +34,3 @@ class OnBoardingScreen extends StatelessWidget {
     );
   }
 }
-

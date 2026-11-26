@@ -7,6 +7,8 @@ class GoalPlanningInput {
     required this.unit,
     this.currentAmount = 0,
     this.frequency = 1,
+    this.availableWeekdays = const [],
+    this.dailyCap,
   }) : startDate = _calendarDate(startDate),
        endDate = _calendarDate(endDate) {
     if (goalId.trim().isEmpty) {
@@ -55,6 +57,8 @@ class GoalPlanningInput {
   final double currentAmount;
   final String unit;
   final int frequency;
+  final List<int> availableWeekdays;
+  final double? dailyCap;
 
   double get remainingAmount => targetAmount - currentAmount;
 

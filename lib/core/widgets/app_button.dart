@@ -7,11 +7,13 @@ class AppButton extends StatelessWidget {
     required this.text,
     this.onPressedAction,
     required this.backgroundColor,
+    this.foregroundColor,
   });
 
   final String text;
   final VoidCallback? onPressedAction;
   final Color backgroundColor;
+  final Color? foregroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +32,8 @@ class AppButton extends StatelessWidget {
         },
         child: Text(
           text,
-          style: Styles.textStyle18.copyWith(
-            color: Colors.white,
+          style: Styles.textStyle18(context).copyWith(
+            color: foregroundColor ?? Colors.white,
             fontWeight: FontWeight.normal,
           ),
         ),

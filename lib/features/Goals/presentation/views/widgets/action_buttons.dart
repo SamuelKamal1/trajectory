@@ -5,7 +5,8 @@ class ActionButtons extends StatelessWidget {
   const ActionButtons({
     super.key,
     required this.icon,
-    required this.onPressedAction, required this.iconSize,
+    required this.onPressedAction,
+    required this.iconSize,
   });
 
   final IconData icon;

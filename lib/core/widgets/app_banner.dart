@@ -40,12 +40,14 @@ class AppBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Styles.textStyle14),
+                Text(title, style: Styles.textStyle14(context)),
                 const SizedBox(height: 10),
                 ?moreContent,
                 Text(
                   description,
-                  style: Styles.textStyle12.copyWith(color: Colors.black54),
+                  style: Styles.textStyle12(
+                    context,
+                  ).copyWith(color: Theme.of(context).colorScheme.onSurface),
                 ),
               ],
             ),

@@ -1,10 +1,16 @@
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../../domain/services/skip_planning_service.dart';
+import 'package:trajectory/features/Goals/domain/services/unit_action_splitter.dart';
+import 'dart:convert';
+import 'package:sqflite/sqflite.dart';
+import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
 
 import '../database/goal_database.dart';
 
 abstract interface class DailyActionRepository {
   Future<List<DailyAction>> getForDate(DateTime date);
+  Future<List<DailyAction>> getForGoal(String goalId);
+  Future<int> deleteForGoal(String goalId);
   Future<List<DailyAction>> getForDateRange(
     DateTime startDate,
     DateTime endDate,
@@ -20,6 +26,7 @@ abstract interface class DailyActionRepository {
     Iterable<DailyAction> actions,
   );
   Future<int> markMissedBefore(DateTime date);
+  Future<int> countBefore(DateTime date);
   Future<void> complete(String id, {DateTime? completedAt});
   Future<void> undo(String id);
   Future<void> skip(String id);
@@ -30,6 +37,7 @@ class SqliteDailyActionRepository implements DailyActionRepository {
     : _databaseProvider = database ?? GoalDatabase();
 
   final GoalDatabase _databaseProvider;
+  Future<Database> get database => _db;
 
   Future<Database> get _db => _databaseProvider.database;
 
@@ -43,6 +51,26 @@ class SqliteDailyActionRepository implements DailyActionRepository {
       orderBy: 'action_date ASC, id ASC',
     );
     return rows.map(DailyAction.fromMap).toList();
+  }
+
+  @override
+  Future<List<DailyAction>> getForGoal(String goalId) async {
+    final rows = await (await _db).query(
+      'daily_actions',
+      where: 'goal_id = ?',
+      whereArgs: [goalId],
+      orderBy: 'action_date ASC, id ASC',
+    );
+    return rows.map(DailyAction.fromMap).toList();
+  }
+
+  @override
+  Future<int> deleteForGoal(String goalId) async {
+    return (await _db).delete(
+      'daily_actions',
+      where: 'goal_id = ?',
+      whereArgs: [goalId],
+    );
   }
 
   @override
@@ -108,6 +136,9 @@ class SqliteDailyActionRepository implements DailyActionRepository {
     var inserted = 0;
     await database.transaction((transaction) async {
       for (final action in actions) {
+        // Any existing row id (planned, completed or skipped) means this
+        // slot is already represented; skipped rows own their slot because
+        // the skip replan already redistributed that work.
         final rowId = await transaction.insert(
           'daily_actions',
           action.toMap(),
@@ -117,6 +148,7 @@ class SqliteDailyActionRepository implements DailyActionRepository {
           inserted++;
         }
       }
+      await splitPendingUnitActions(transaction);
     });
     return inserted;
   }
@@ -130,21 +162,34 @@ class SqliteDailyActionRepository implements DailyActionRepository {
     final database = await _db;
     final normalizedDate = _calendarDate(fromDate);
     await database.transaction((transaction) async {
+      final goalRows = await transaction.query(
+        'goals',
+        where: 'id = ?',
+        whereArgs: [goalId],
+      );
+      if (goalRows.isNotEmpty &&
+          goalRows.single['type'] == GoalType.quantitative.value) {
+        await transaction.update(
+          'daily_actions',
+          {'status': 'rescheduled'},
+          where:
+              "goal_id = ? AND action_date < ? AND status IN ('planned', 'missed')",
+          whereArgs: [goalId, _dateValue(_calendarDate(DateTime.now()))],
+        );
+      }
       await transaction.delete(
         'daily_actions',
-        where: 'goal_id = ? AND action_date >= ? AND status != ?',
+        where:
+            "goal_id = ? AND action_date >= ? AND status NOT IN (?, 'skipped')",
         whereArgs: [goalId, _dateValue(normalizedDate), 'completed'],
       );
       for (final action in actions) {
         if (action.actionDate.isBefore(normalizedDate)) {
           continue;
         }
-        await transaction.insert(
-          'daily_actions',
-          action.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
+        await insertRegeneratedAction(transaction, action.toMap());
       }
+      await splitPendingUnitActions(transaction);
     });
   }
 
@@ -164,6 +209,16 @@ class SqliteDailyActionRepository implements DailyActionRepository {
   }
 
   @override
+  Future<int> countBefore(DateTime date) async {
+    final normalizedDate = _calendarDate(date);
+    final rows = await (await _db).rawQuery(
+      "SELECT COUNT(*) AS count FROM daily_actions WHERE action_date < ? AND status IN ('planned', 'missed')",
+      [_dateValue(normalizedDate)],
+    );
+    return (rows.first['count'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
   Future<void> complete(String id, {DateTime? completedAt}) async {
     final database = await _db;
     await database.transaction((transaction) async {
@@ -177,21 +232,55 @@ class SqliteDailyActionRepository implements DailyActionRepository {
         throw StateError('Daily action not found: $id');
       }
       final action = DailyAction.fromMap(rows.first);
+      if (action.completedValue > 0 && rows.first['progress_credit'] == null) {
+        throw StateError('legacyCreditUnknown');
+      }
+
+      final goalRows = await transaction.query(
+        'goals',
+        where: 'id = ?',
+        whereArgs: [action.goalId],
+      );
+      if (goalRows.isEmpty || goalRows.single['needs_review'] == 1) {
+        throw StateError('progressNeedsReview');
+      }
+      if (goalRows.single['status'] != GoalStatus.active.value) {
+        throw StateError('goalNotActive');
+      }
+      final cap = (goalRows.single['daily_cap'] as num?)?.toDouble();
+      if (cap != null && action.plannedValue > cap + .000001) {
+        throw StateError('planChanged');
+      }
+      final weekdays =
+          (jsonDecode(goalRows.single['available_weekdays'] as String? ?? '[]')
+                  as List)
+              .cast<int>();
+      if (weekdays.isNotEmpty &&
+          !weekdays.contains(action.actionDate.weekday)) {
+        throw StateError('planChanged');
+      }
+      if ((action.status == DailyActionStatus.skipped ||
+          action.status == DailyActionStatus.rescheduled)) {
+        throw StateError(
+          'Action was skipped or rescheduled. Refresh the plan.',
+        );
+      }
       if (action.status == DailyActionStatus.completed) {
         return;
       }
       final completed = action.complete(completedAt: completedAt);
-      await transaction.update(
-        'daily_actions',
-        completed.toMap(),
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-      await _adjustGoalProgress(
+      final credit = await _adjustGoalProgress(
         transaction,
         goalId: action.goalId,
         delta: completed.plannedValue - action.completedValue,
       );
+      await transaction.update(
+        'daily_actions',
+        {...completed.toMap(), 'progress_credit': credit},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _completeRecurringIfDone(transaction, goalRows.single);
     });
   }
 
@@ -212,17 +301,21 @@ class SqliteDailyActionRepository implements DailyActionRepository {
       if (action.completedValue == 0) {
         return;
       }
+      if (rows.first['progress_credit'] == null) {
+        throw StateError('legacyCreditUnknown');
+      }
       await transaction.update(
         'daily_actions',
-        action.undo().toMap(),
+        {...action.undo().toMap(), 'progress_credit': 0},
         where: 'id = ?',
         whereArgs: [id],
       );
       await _adjustGoalProgress(
         transaction,
         goalId: action.goalId,
-        delta: -action.completedValue,
+        delta: -((rows.first['progress_credit'] as num?)?.toDouble() ?? 0),
       );
+      await _reopenRecurringOnUndo(transaction, action.goalId);
     });
   }
 
@@ -240,12 +333,16 @@ class SqliteDailyActionRepository implements DailyActionRepository {
         throw StateError('Daily action not found: $id');
       }
       final action = DailyAction.fromMap(rows.first);
-      if (action.status == DailyActionStatus.skipped) {
+      if (action.completedValue > 0 && rows.first['progress_credit'] == null) {
+        throw StateError('legacyCreditUnknown');
+      }
+      if ((action.status == DailyActionStatus.skipped ||
+          action.status == DailyActionStatus.rescheduled)) {
         return;
       }
       await transaction.update(
         'daily_actions',
-        action.skip().toMap(),
+        {...action.skip().toMap(), 'progress_credit': 0},
         where: 'id = ?',
         whereArgs: [id],
       );
@@ -253,25 +350,213 @@ class SqliteDailyActionRepository implements DailyActionRepository {
         await _adjustGoalProgress(
           transaction,
           goalId: action.goalId,
-          delta: -action.completedValue,
+          delta: -((rows.first['progress_credit'] as num?)?.toDouble() ?? 0),
         );
       }
     });
   }
 
-  Future<void> _adjustGoalProgress(
+  /// Preview is advisory. Commit recalculates inside one database transaction.
+  Future<SkipPlan?> previewSkip(String id, {bool undo = false}) async {
+    final db = await _db;
+    return _skipPlan(db, id, undo: undo);
+  }
+
+  Future<SkipPlan?> _skipPlan(
+    DatabaseExecutor db,
+    String id, {
+    required bool undo,
+  }) async {
+    final rows = await db.query(
+      'daily_actions',
+      where: 'id=?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) throw StateError('planChanged');
+    final action = DailyAction.fromMap(rows.single);
+    if (undo
+        ? action.status != DailyActionStatus.skipped
+        : (action.status != DailyActionStatus.planned &&
+              action.status != DailyActionStatus.missed)) {
+      throw StateError('planChanged');
+    }
+    final goals = await db.query(
+      'goals',
+      where: 'id=?',
+      whereArgs: [action.goalId],
+    );
+    if (goals.isEmpty) throw StateError('planChanged');
+    final goal = Goal.fromMap(goals.single);
+    if (goal.needsReview) throw StateError('progressNeedsReview');
+    if (goal.status != GoalStatus.active) throw StateError('goalNotActive');
+    if (goal.type != GoalType.quantitative) return null;
+    final all = (await db.query(
+      'daily_actions',
+      where: 'goal_id=?',
+      whereArgs: [goal.id],
+    )).map(DailyAction.fromMap).toList();
+    return const SkipPlanningService().calculate(
+      goal: goal,
+      actions: all,
+      changed: undo ? action.undo() : action.skip(),
+      today: DateTime.now(),
+    );
+  }
+
+  Future<void> setSkippedWithPlan(
+    String id, {
+    required bool undo,
+    String? approvedEnd,
+  }) async {
+    final db = await _db;
+    await db.transaction((tx) async {
+      final plan = await _skipPlan(tx, id, undo: undo);
+      if (plan != null &&
+          plan.extendsDeadline &&
+          (plan.goal.deadline ?? plan.goal.endDate)!.toIso8601String() !=
+              approvedEnd) {
+        throw StateError('skipExtensionRequired');
+      }
+      final rows = await tx.query(
+        'daily_actions',
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      final original = DailyAction.fromMap(rows.single);
+      var changed = undo ? original.undo() : original.skip();
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      if (undo && original.actionDate.isBefore(today) && plan == null) {
+        final map = changed.toMap()..['status'] = 'missed';
+        changed = DailyAction.fromMap(map);
+      }
+      await tx.update(
+        'daily_actions',
+        {...changed.toMap(), 'progress_credit': 0},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      if (plan == null) return;
+      await tx.update(
+        'goals',
+        plan.goal.toMap(),
+        where: 'id=?',
+        whereArgs: [plan.goal.id],
+      );
+      await tx.update(
+        'daily_actions',
+        {'status': 'rescheduled'},
+        where: "goal_id=? AND action_date<? AND status IN ('planned','missed')",
+        whereArgs: [plan.goal.id, today.toIso8601String()],
+      );
+      await tx.delete(
+        'daily_actions',
+        where:
+            "goal_id=? AND action_date>=? AND status NOT IN ('completed','skipped')",
+        whereArgs: [plan.goal.id, plan.fromDate.toIso8601String()],
+      );
+      for (final a in plan.actions) {
+        await insertRegeneratedAction(tx, a.toMap());
+      }
+      await splitPendingUnitActions(tx);
+    });
+  }
+
+  Future<double> _adjustGoalProgress(
     DatabaseExecutor database, {
     required String goalId,
     required double delta,
   }) async {
-    final changed = await database.rawUpdate(
-      'UPDATE goals SET current_value = current_value + ?, updated_at = ? '
-      'WHERE id = ?',
-      [delta, DateTime.now().toUtc().toIso8601String(), goalId],
+    final rows = await database.query(
+      'goals',
+      where: 'id = ?',
+      whereArgs: [goalId],
     );
-    if (changed == 0) {
-      throw StateError('Goal not found: $goalId');
+    if (rows.isEmpty) throw StateError('Goal not found: $goalId');
+    final row = rows.single;
+    final old = (row['current_value'] as num).toDouble();
+    final target = (row['target_value'] as num?)?.toDouble();
+    final rounded = ((old + delta) * 100).round() / 100;
+    if (rounded < 0 || (target != null && rounded > target)) {
+      throw StateError(
+        'Plan changed. Refresh the goal before recording this action.',
+      );
     }
+    final next = rounded;
+    final type = row['type'];
+    var status = row['status'];
+    if (type == GoalType.quantitative.value &&
+        target != null &&
+        (status == GoalStatus.active.value ||
+            status == GoalStatus.completed.value)) {
+      status = next >= target
+          ? GoalStatus.completed.value
+          : GoalStatus.active.value;
+    }
+    await database.update(
+      'goals',
+      {
+        'current_value': next,
+        'status': status,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [goalId],
+    );
+    return next - old;
+  }
+
+  /// Recurring goals finish when their last planned action is done:
+  /// once no planned, missed or rescheduled actions remain, the goal
+  /// itself becomes completed, mirroring quantitative goals reaching
+  /// their target.
+  Future<void> _completeRecurringIfDone(
+    DatabaseExecutor database,
+    Map<String, Object?> goalRow,
+  ) async {
+    if (goalRow['type'] != GoalType.recurring.value) return;
+    if (goalRow['status'] != GoalStatus.active.value) return;
+    final remaining = await database.rawQuery(
+      "SELECT COUNT(*) AS open_count FROM daily_actions "
+      "WHERE goal_id = ? AND status IN ('planned','missed','rescheduled')",
+      [goalRow['id']],
+    );
+    if (((remaining.first['open_count'] as num?) ?? 0).toInt() > 0) return;
+    await database.update(
+      'goals',
+      {
+        'status': GoalStatus.completed.value,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [goalRow['id']],
+    );
+  }
+
+  /// Undoing an action on a completed recurring goal reopens it, the
+  /// same way undoing progress reopens a completed quantitative goal.
+  Future<void> _reopenRecurringOnUndo(
+    DatabaseExecutor database,
+    String goalId,
+  ) async {
+    final rows = await database.query(
+      'goals',
+      where: 'id = ?',
+      whereArgs: [goalId],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.single;
+    if (row['type'] != GoalType.recurring.value) return;
+    if (row['status'] != GoalStatus.completed.value) return;
+    await database.update(
+      'goals',
+      {
+        'status': GoalStatus.active.value,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [goalId],
+    );
   }
 
   DateTime _calendarDate(DateTime value) {

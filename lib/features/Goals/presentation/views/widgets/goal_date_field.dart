@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
@@ -32,7 +33,12 @@ class GoalDateField extends StatelessWidget {
             ? (_) => '$label is required'
             : null,
         onTap: () => _pickDate(context),
-        decoration: goalFieldDecoration(label, 'Select date', isRequired),
+        decoration: goalFieldDecoration(
+          context,
+          label,
+          context.l10n.selectDate,
+          isRequired,
+        ),
       ),
     );
   }
@@ -44,7 +50,7 @@ class GoalDateField extends StatelessWidget {
       context: context,
       initialDate: selectedDate ?? (firstDate.isAfter(now) ? firstDate : now),
       firstDate: firstDate,
-      lastDate: DateTime(2100),
+      lastDate: DateTime(now.year + 10, now.month, now.day),
       builder: (context, child) {
         final theme = Theme.of(context);
         return Theme(
@@ -52,11 +58,8 @@ class GoalDateField extends StatelessWidget {
             colorScheme: theme.colorScheme.copyWith(
               primary: primaryColor,
               onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: secondaryColor,
             ),
             datePickerTheme: DatePickerThemeData(
-              backgroundColor: Colors.white,
               headerBackgroundColor: primaryColor,
               headerForegroundColor: Colors.white,
               shape: RoundedRectangleBorder(
@@ -67,12 +70,10 @@ class GoalDateField extends StatelessWidget {
               todayBackgroundColor: WidgetStatePropertyAll(
                 primaryColor.withValues(alpha: 0.12),
               ),
-              dayForegroundColor: WidgetStatePropertyAll(secondaryColor),
-              weekdayStyle: Styles.textStyle12.copyWith(
-                color: secondaryColor,
-                fontWeight: FontWeight.bold,
-              ),
-              yearStyle: Styles.textStyle14.copyWith(color: secondaryColor),
+              weekdayStyle: Styles.textStyle12(
+                context,
+              ).copyWith(fontWeight: FontWeight.bold),
+              yearStyle: Styles.textStyle14(context),
             ),
           ),
           child: child!,
@@ -87,6 +88,7 @@ class GoalDateField extends StatelessWidget {
 }
 
 InputDecoration goalFieldDecoration(
+  BuildContext context,
   String label,
   String hintText, [
   bool isRequired = true,
@@ -94,17 +96,16 @@ InputDecoration goalFieldDecoration(
   return InputDecoration(
     labelText: isRequired ? '$label *' : '$label (Optional)',
     hintText: hintText,
-    labelStyle: Styles.textStyle14.copyWith(color: Colors.grey[400]),
-    hintStyle: Styles.textStyle14.copyWith(
-      color: Colors.grey[400],
-      fontWeight: FontWeight.normal,
-    ),
+    labelStyle: Styles.textStyle14(context).copyWith(color: Colors.grey[400]),
+    hintStyle: Styles.textStyle14(
+      context,
+    ).copyWith(color: Colors.grey[400], fontWeight: FontWeight.normal),
     contentPadding: const EdgeInsets.symmetric(horizontal: 15),
     focusedBorder: _goalFieldBorder(primaryColor),
     enabledBorder: _goalFieldBorder(const Color.fromARGB(255, 222, 222, 222)),
     errorBorder: _goalFieldBorder(Colors.red),
     focusedErrorBorder: _goalFieldBorder(Colors.red),
-    errorStyle: Styles.textStyle12.copyWith(color: Colors.red),
+    errorStyle: Styles.textStyle12(context).copyWith(color: Colors.red),
     border: _goalFieldBorder(Colors.grey),
   );
 }

@@ -1,4 +1,6 @@
+import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:flutter/material.dart';
+import 'package:trajectory/core/utils/number_format.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
@@ -6,9 +8,8 @@ import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart
 class GoalFormCubit extends Cubit<GoalFormState> {
   GoalFormCubit({
     GoalType initialType = GoalType.quantitative,
-    Goal? initialGoal,
-  }) : initialGoal = initialGoal,
-       super(
+    this.initialGoal,
+  }) : super(
          GoalFormState(
            type: initialGoal?.type ?? initialType,
            period: initialGoal?.period,
@@ -18,16 +19,30 @@ class GoalFormCubit extends Cubit<GoalFormState> {
          ),
        ) {
     final goal = initialGoal;
+    availableWeekdays = [...?goal?.availableWeekdays];
+    minutesPerUnitController.text = goal?.minutesPerUnit == null
+        ? ''
+        : formatQuantity(goal!.minutesPerUnit!);
+    priorityController.text = (goal?.priority ?? 0).toString();
+    dailyCapController.text = goal?.dailyCap == null
+        ? ''
+        : formatQuantity(goal!.dailyCap!);
     titleController.text = goal?.title ?? '';
     descriptionController.text = goal?.description ?? '';
     categoryController.text = goal?.category ?? '';
-    targetValueController.text = goal?.targetValue?.round().toString() ?? '';
-    currentValueController.text = (goal?.currentValue ?? 0).round().toString();
+    targetValueController.text = goal?.targetValue == null
+        ? ''
+        : formatQuantity(goal!.targetValue!);
+    currentValueController.text = formatQuantity(goal?.currentValue ?? 0);
     unitController.text = goal?.unit ?? '';
     frequencyController.text = goal?.frequency?.toString() ?? '';
     durationMinutesController.text = goal?.durationMinutes?.toString() ?? '';
   }
 
+  List<int> availableWeekdays = [];
+  final minutesPerUnitController = TextEditingController();
+  final priorityController = TextEditingController();
+  final dailyCapController = TextEditingController();
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final categoryController = TextEditingController();
@@ -98,23 +113,94 @@ class GoalFormCubit extends Cubit<GoalFormState> {
       type: state.type,
       category: _optionalText(categoryController),
       startDate: start,
-      deadline: state.deadline,
-      endDate: state.endDate,
-      targetValue: _optionalNumber(targetValueController),
-      currentValue: _numberOrZero(currentValueController),
-      unit: _optionalText(unitController),
+      deadline: state.type == GoalType.quantitative ? state.deadline : null,
+      endDate: state.type == GoalType.recurring ? state.endDate : null,
+      targetValue:
+          initialGoal?.targetValue != null &&
+              targetValueController.text ==
+                  formatQuantity(initialGoal!.targetValue!)
+          ? initialGoal!.targetValue
+          : _optionalNumber(targetValueController),
+      currentValue:
+          initialGoal != null &&
+              currentValueController.text ==
+                  formatQuantity(initialGoal!.currentValue)
+          ? initialGoal!.currentValue
+          : _numberOrZero(currentValueController),
+      unit: state.type == GoalType.quantitative
+          ? _optionalText(unitController)
+          : null,
       frequency: _optionalInteger(frequencyController),
       period: state.period,
       durationMinutes: _optionalInteger(durationMinutesController),
+      availableWeekdays: List.unmodifiable(availableWeekdays),
+      minutesPerUnit:
+          initialGoal?.minutesPerUnit != null &&
+              minutesPerUnitController.text ==
+                  formatQuantity(initialGoal!.minutesPerUnit!)
+          ? initialGoal!.minutesPerUnit
+          : _optionalNumber(minutesPerUnitController),
+      priority: _optionalInteger(priorityController) ?? 0,
+      dailyCap: _dailyCapValue(),
       status: initialGoal?.status ?? GoalStatus.active,
       createdAt: initialGoal?.createdAt,
     );
+  }
+
+  /// Blank or zero means no daily limit.
+  double? _dailyCapValue() {
+    final initial = initialGoal?.dailyCap;
+    if (initial != null &&
+        dailyCapController.text == formatQuantity(initial)) {
+      return initial;
+    }
+    final parsed = _optionalNumber(dailyCapController);
+    if (parsed != null && parsed <= 0) return null;
+    return parsed;
+  }
+
+  void validatePlan(Goal goal) {
+    final service = GoalPlanningService();
+    if (goal.type == GoalType.quantitative &&
+        goal.currentValue < goal.targetValue!) {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final start = goal.startDate.isAfter(today) ? goal.startDate : today;
+      if ((goal.deadline ?? goal.endDate)!.isBefore(start)) {
+        throw StateError('planInfeasible');
+      }
+      service.plan(
+        GoalPlanningInput(
+          goalId: goal.id,
+          startDate: start,
+          endDate: (goal.deadline ?? goal.endDate)!,
+          targetAmount: goal.targetValue!,
+          currentAmount: goal.currentValue,
+          unit: goal.unit!,
+          availableWeekdays: goal.availableWeekdays,
+          dailyCap: goal.dailyCap,
+        ),
+      );
+    } else if (goal.type == GoalType.recurring) {
+      service.planRecurring(
+        goalId: goal.id,
+        startDate: goal.startDate,
+        endDate: goal.endDate!,
+        frequency: goal.frequency!,
+        period: goal.period!,
+        durationMinutes: goal.durationMinutes,
+        availableWeekdays: goal.availableWeekdays,
+      );
+    }
   }
 
   final Goal? initialGoal;
 
   @override
   Future<void> close() {
+    minutesPerUnitController.dispose();
+    priorityController.dispose();
+    dailyCapController.dispose();
     titleController.dispose();
     descriptionController.dispose();
     categoryController.dispose();

@@ -18,18 +18,28 @@ class DateInfoWidget extends StatelessWidget {
       children: [
         Icon(Icons.calendar_month_rounded, size: 30, color: primaryColor),
         SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              dateType,
-              style: Styles.textStyle12.copyWith(color: Colors.black54),
-            ),
-            Text(
-              dateValue,
-              style: Styles.textStyle14.copyWith(color: primaryColor),
-            ),
-          ],
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                dateType,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Styles.textStyle12(
+                  context,
+                ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+              ),
+              Text(
+                dateValue,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Styles.textStyle14(
+                  context,
+                ).copyWith(color: primaryColor),
+              ),
+            ],
+          ),
         ),
       ],
     );
