@@ -1,11 +1,11 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/widgets/day_refresh.dart';
 import 'package:trajectory/core/backup/backup_preferences.dart';
 import 'package:trajectory/features/Goals/data/database/goal_database.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+// import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
 import 'package:trajectory/core/notifications/notification_service.dart';
@@ -93,12 +93,7 @@ class _AppRouterView extends StatelessWidget {
       themeMode: themeMode,
       locale: locale,
       supportedLocales: LocaleCubit.supported,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
     );
   }
 }

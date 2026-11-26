@@ -1,5 +1,5 @@
 import 'package:trajectory/features/Goals/domain/domain.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/utils/number_format.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';

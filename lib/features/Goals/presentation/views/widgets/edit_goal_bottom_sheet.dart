@@ -1,6 +1,6 @@
 import 'plan_recovery_dialog.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';

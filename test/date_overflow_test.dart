@@ -3,7 +3,7 @@
 // Every case renders date-bearing widgets at a narrow 320px width, then
 // again with 3x text scaling and RTL directionality, and asserts that no
 // layout exception (overflow) occurs.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';

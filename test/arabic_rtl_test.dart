@@ -1,9 +1,8 @@
 // Arabic localization + RTL layout proof: key screens rendered with the
 // real Arabic bundle at 320px with 3x text must not overflow, must show
 // Arabic strings, and must flip directionality automatically.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,12 +49,7 @@ void main() {
       MaterialApp(
         locale: const Locale('ar'),
         supportedLocales: LocaleCubit.supported,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(textScale)),

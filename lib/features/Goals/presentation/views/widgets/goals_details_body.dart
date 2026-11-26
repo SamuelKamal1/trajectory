@@ -1,7 +1,7 @@
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
 import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'package:trajectory/core/utils/quantity_display.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';

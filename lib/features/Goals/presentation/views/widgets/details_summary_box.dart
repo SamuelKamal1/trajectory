@@ -1,5 +1,5 @@
 import 'package:trajectory/core/utils/quantity_display.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/core/widgets/summary_box_widget.dart';

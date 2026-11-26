@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Light and dark themes. The light scheme preserves the app's original
 /// palette exactly (primary #00E1D2, grey-800 headings, grey-600 body text);

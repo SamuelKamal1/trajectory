@@ -5,7 +5,7 @@
 // painted past the frame's right border (reported on build 32).
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_buttons.dart';

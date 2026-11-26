@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OnBoardingText extends StatelessWidget {
   const OnBoardingText({super.key, required this.text, required this.style});

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
 
 class DailyActionsView extends StatelessWidget {

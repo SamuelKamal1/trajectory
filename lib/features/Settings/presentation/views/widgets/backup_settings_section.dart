@@ -7,7 +7,7 @@ import 'package:trajectory/core/notifications/notification_service.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/backup/backup_file_exporter.dart';
 import 'package:trajectory/core/backup/backup_service.dart';

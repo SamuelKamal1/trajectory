@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'planning_style.dart';
 
 /// Shared inline and transient planning conflict treatment, not a status change.

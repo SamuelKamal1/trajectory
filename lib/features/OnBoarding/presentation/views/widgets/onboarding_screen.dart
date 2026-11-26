@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/OnBoarding/model/onboarding_model.dart';
 import 'package:trajectory/features/OnBoarding/presentation/views/widgets/onboarding_image.dart';

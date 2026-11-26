@@ -1,7 +1,7 @@
 import 'package:trajectory/core/app_version.dart';
 import 'package:trajectory/core/widgets/planning_style.dart';
 import 'release_help.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';

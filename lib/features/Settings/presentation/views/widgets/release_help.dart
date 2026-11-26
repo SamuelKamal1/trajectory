@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/notifications/goal_reminder_bridge.dart';
 import 'package:trajectory/core/notifications/notification_service.dart';
 import 'package:trajectory/core/widgets/planning_style.dart';

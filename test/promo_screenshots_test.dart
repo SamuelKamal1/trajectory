@@ -8,10 +8,9 @@
 // PNGs land in test/goldens/promo_*.png.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -269,12 +268,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: const Locale('en'),
             supportedLocales: LocaleCubit.supported,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: AppTheme.light().copyWith(
               textTheme: AppTheme.light().textTheme.apply(
                 fontFamily: 'Roboto',

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/widgets/planning_style.dart';
 import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';

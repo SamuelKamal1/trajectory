@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/widgets/app_snakbars.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
@@ -25,9 +26,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/plan_recove
 import 'package:trajectory/features/Goals/presentation/views/widgets/planning_options.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
 import 'package:trajectory/core/theme/app_theme.dart';
 import 'package:trajectory/l10n/app_localizations.dart';
@@ -219,12 +218,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: locale,
             supportedLocales: LocaleCubit.supported,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: dark
                 ? AppTheme.dark().copyWith(
                     textTheme: AppTheme.dark().textTheme.apply(

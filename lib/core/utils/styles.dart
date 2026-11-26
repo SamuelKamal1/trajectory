@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Text styles resolved against the current theme so they stay legible in
 /// both light and dark mode. Colors come from the active [ColorScheme].

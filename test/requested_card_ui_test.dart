@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/l10n/app_localizations.dart';
 import 'package:trajectory/core/utils/date_format.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,12 +65,7 @@ void main() {
         builder: (context, value, child) => MaterialApp(
           locale: value,
           supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: const Scaffold(body: WelcomeWidget()),
         ),
       ),
