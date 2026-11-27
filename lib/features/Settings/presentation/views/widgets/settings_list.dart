@@ -23,7 +23,8 @@ class SettingsList extends StatefulWidget {
   State<SettingsList> createState() => _SettingsListState();
 }
 
-class _SettingsListState extends State<SettingsList> {
+class _SettingsListState extends State<SettingsList>
+    with WidgetsBindingObserver {
   static const _notificationsKey = 'notificationsEnabled';
   static const _prioritySchedulingKey = 'priority_scheduling';
 
@@ -40,7 +41,23 @@ class _SettingsListState extends State<SettingsList> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Returning from the Android overlay-permission screen can flip the
+    // stored value (native enables it on grant), so re-read on resume.
+    if (state == AppLifecycleState.resumed) {
+      _refreshOverlayStatus();
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -69,6 +86,12 @@ class _SettingsListState extends State<SettingsList> {
       _priorityScheduling =
           rows.isEmpty || (rows.single['value'] as String) != '0';
     });
+    await _refreshOverlayStatus();
+  }
+
+  /// Reads the native overlay state (the same store the reminder timing
+  /// page uses) so this switch always shows what is actually stored.
+  Future<void> _refreshOverlayStatus() async {
     try {
       final overlay = await GoalReminderBridge.overlayStatus();
       if (!mounted) {
@@ -85,17 +108,14 @@ class _SettingsListState extends State<SettingsList> {
 
   Future<void> _setOverlayEnabled(bool value) async {
     await GoalReminderBridge.setOverlay(value);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _overlayEnabled = value;
-    });
     if (value && !_overlayAllowed) {
       try {
         await GoalReminderBridge.openSettings('overlay');
       } catch (_) {}
     }
+    // Show the stored native value, not the tap: the reminder timing page
+    // reads the same store, so both screens stay in sync.
+    await _refreshOverlayStatus();
   }
 
   Future<void> _setNotificationsEnabled(bool value) async {
@@ -462,11 +482,15 @@ class _SettingsListState extends State<SettingsList> {
                 'Reminder timing & battery',
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ReminderHelpView(),
-                ),
-              ),
+              onTap: () => Navigator.of(context)
+                  .push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ReminderHelpView(),
+                    ),
+                  )
+                  // The sub-page can toggle the same popup switch; re-read
+                  // the stored value when it pops so both pages agree.
+                  .then((_) => _refreshOverlayStatus()),
             ),
             SettingsDivider(),
             SettingsListItem(
