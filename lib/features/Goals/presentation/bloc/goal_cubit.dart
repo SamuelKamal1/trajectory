@@ -79,7 +79,50 @@ class GoalCubit extends Cubit<GoalState> {
       if (existing?.needsReview ?? false) {
         throw StateError('progressNeedsReview');
       }
-      final plan = _planIfSupported(goal, forUpdate: true);
+      // Match the skip planner's closed-today rule: once today has a
+      // completed or skipped action, today's rows stay as they are and
+      // only tomorrow onwards is replanned. Without this, editing a goal
+      // (e.g. shortening the deadline back after an approved skip
+      // extension) re-dealt today a full fresh share on top of what was
+      // already done, adding extra tasks to Today.
+      final today = _calendarDate(DateTime.now());
+      final todayActions = (await _actionRepository.getForGoal(goal.id))
+          .where((a) => _calendarDate(a.actionDate) == today)
+          .toList();
+      final closedToday = todayActions.any(
+        (a) =>
+            a.status == DailyActionStatus.completed ||
+            a.status == DailyActionStatus.skipped,
+      );
+      final reservedToday = closedToday
+          ? todayActions
+                .where(
+                  (a) =>
+                      a.status == DailyActionStatus.planned ||
+                      a.status == DailyActionStatus.missed,
+                )
+                .fold<double>(
+                  0,
+                  (sum, a) => sum + a.plannedValue - a.completedValue,
+                )
+          : 0.0;
+      // The rule only applies when there is a future day to plan into.
+      // With the deadline on today itself, remaining work has nowhere
+      // else to go, so today is replanned as before.
+      final goalEnd = goal.deadline ?? goal.endDate;
+      final tomorrow = today.add(const Duration(days: 1));
+      final keepClosedToday =
+          closedToday &&
+          goalEnd != null &&
+          !_calendarDate(goalEnd).isBefore(tomorrow);
+      final plan = _planIfSupported(
+        goal,
+        forUpdate: true,
+        startDateOverride: keepClosedToday ? tomorrow : null,
+        currentAmountOverride: keepClosedToday
+            ? goal.currentValue + reservedToday
+            : null,
+      );
       // _goalWithPlanTarget recomputes completion for quantitative goals:
       // raising the target reopens the goal, lowering it completes it.
       final savedGoal = _goalWithPlanTarget(goal, plan);
@@ -90,6 +133,7 @@ class GoalCubit extends Cubit<GoalState> {
           actions: plan?.actions,
           replace: true,
           previous: existing,
+          replaceFrom: keepClosedToday ? tomorrow : null,
         );
       } else {
         if (existing != null && goal.currentValue != existing.currentValue) {
@@ -174,7 +218,12 @@ class GoalCubit extends Cubit<GoalState> {
     return updatedGoals;
   }
 
-  GoalPlanningResult? _planIfSupported(Goal goal, {bool forUpdate = false}) {
+  GoalPlanningResult? _planIfSupported(
+    Goal goal, {
+    bool forUpdate = false,
+    DateTime? startDateOverride,
+    double? currentAmountOverride,
+  }) {
     if (goal.needsReview) return null;
     if (goal.type == GoalType.recurring) {
       final frequency = goal.frequency;
@@ -224,15 +273,16 @@ class GoalCubit extends Cubit<GoalState> {
         // future amount and under-plan the remaining work. A new goal keeps
         // its full range so past days are recorded as history.
         startDate:
-            (forUpdate ||
-                    goal.dailyCap != null ||
-                    goal.availableWeekdays.isNotEmpty) &&
-                goal.startDate.isBefore(today)
-            ? today
-            : goal.startDate,
+            startDateOverride ??
+            ((forUpdate ||
+                        goal.dailyCap != null ||
+                        goal.availableWeekdays.isNotEmpty) &&
+                    goal.startDate.isBefore(today)
+                ? today
+                : goal.startDate),
         endDate: endDate,
         targetAmount: target,
-        currentAmount: goal.currentValue,
+        currentAmount: currentAmountOverride ?? goal.currentValue,
         availableWeekdays: goal.availableWeekdays,
         dailyCap: goal.dailyCap,
         unit: unit,

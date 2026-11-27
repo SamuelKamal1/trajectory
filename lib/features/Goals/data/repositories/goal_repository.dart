@@ -75,10 +75,14 @@ class SqliteGoalRepository implements GoalRepository {
     List<DailyAction>? actions,
     bool replace = false,
     Goal? previous,
+    DateTime? replaceFrom,
   }) async {
     final db = await database;
     final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day).toIso8601String();
+    // When today already has completed/skipped rows it stays untouched and
+    // the replacement covers only tomorrow onwards.
+    final replaceFromIso = (replaceFrom ?? DateTime.utc(now.year, now.month, now.day)).toIso8601String();
     await db.transaction((tx) async {
       final changed = await tx.update(
         'goals',
@@ -116,12 +120,12 @@ class SqliteGoalRepository implements GoalRepository {
           'daily_actions',
           where:
               "goal_id = ? AND action_date >= ? AND status NOT IN ('completed', 'skipped')",
-          whereArgs: [goal.id, today],
+          whereArgs: [goal.id, replaceFromIso],
         );
       }
       for (final action in actions ?? <DailyAction>[]) {
         if (replace) {
-          if (action.actionDate.toIso8601String().compareTo(today) < 0) {
+          if (action.actionDate.toIso8601String().compareTo(replaceFromIso) < 0) {
             continue;
           }
           await insertRegeneratedAction(tx, action.toMap());

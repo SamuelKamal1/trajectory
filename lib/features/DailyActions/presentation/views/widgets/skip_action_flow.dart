@@ -70,6 +70,11 @@ Future<void> changeActionSkip(
             : l.planChanged,
       );
     } else {
+      // The tile that started this skip can be unmounted by the reload
+      // above, so the snackbar's undo must not reuse its context. The
+      // Navigator's context outlives any tile and still reaches the
+      // cubits (they sit above the app) and showDialog.
+      final navigator = Navigator.of(context);
       AppSnakbars.showSuccess(
         context,
         message: undo ? l.skipUndone : l.skipSaved,
@@ -78,7 +83,8 @@ Future<void> changeActionSkip(
             : SnackBarAction(
                 label: l.undoSkip,
                 textColor: Colors.white,
-                onPressed: () => changeActionSkip(context, action, undo: true),
+                onPressed: () =>
+                    changeActionSkip(navigator.context, action, undo: true),
               ),
         duration: const Duration(seconds: 7),
       );

@@ -1,0 +1,502 @@
+diff --git a/android/settings.gradle.kts b/android/settings.gradle.kts
+index 62a457b..52cf079 100644
+--- a/android/settings.gradle.kts
++++ b/android/settings.gradle.kts
+@@ -20,6 +20,9 @@ pluginManagement {
+ plugins {
+     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+     id("com.android.application") version "9.3.1" apply false
++    // Pins the Kotlin Gradle Plugin above Flutter's bundled 2.4.10,
++    // which triggers the "support will soon be dropped" build warning.
++    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
+ }
+ 
+ include(":app")
+diff --git a/lib/core/app_version.dart b/lib/core/app_version.dart
+index fde1279..1fe9bc5 100644
+--- a/lib/core/app_version.dart
++++ b/lib/core/app_version.dart
+@@ -1,4 +1,4 @@
+ /// Version shown in Settings so testers can report the exact build.
+ /// Keep in sync with `version:` in pubspec.yaml (a test enforces it).
+-const String appVersionName = '1.0.0';
+-const String appBuildNumber = '1';
++const String appVersionName = '1.0.20';
++const String appBuildNumber = '37';
+diff --git a/lib/features/DailyActions/presentation/views/widgets/skip_action_flow.dart b/lib/features/DailyActions/presentation/views/widgets/skip_action_flow.dart
+index 6e46d4f..eff45d4 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/skip_action_flow.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/skip_action_flow.dart
+@@ -70,6 +70,11 @@ Future<void> changeActionSkip(
+             : l.planChanged,
+       );
+     } else {
++      // The tile that started this skip can be unmounted by the reload
++      // above, so the snackbar's undo must not reuse its context. The
++      // Navigator's context outlives any tile and still reaches the
++      // cubits (they sit above the app) and showDialog.
++      final navigator = Navigator.of(context);
+       AppSnakbars.showSuccess(
+         context,
+         message: undo ? l.skipUndone : l.skipSaved,
+@@ -78,7 +83,8 @@ Future<void> changeActionSkip(
+             : SnackBarAction(
+                 label: l.undoSkip,
+                 textColor: Colors.white,
+-                onPressed: () => changeActionSkip(context, action, undo: true),
++                onPressed: () =>
++                    changeActionSkip(navigator.context, action, undo: true),
+               ),
+         duration: const Duration(seconds: 7),
+       );
+diff --git a/lib/features/Goals/data/repositories/goal_repository.dart b/lib/features/Goals/data/repositories/goal_repository.dart
+index d153702..a910fbd 100644
+--- a/lib/features/Goals/data/repositories/goal_repository.dart
++++ b/lib/features/Goals/data/repositories/goal_repository.dart
+@@ -75,10 +75,14 @@ class SqliteGoalRepository implements GoalRepository {
+     List<DailyAction>? actions,
+     bool replace = false,
+     Goal? previous,
++    DateTime? replaceFrom,
+   }) async {
+     final db = await database;
+     final now = DateTime.now();
+     final today = DateTime.utc(now.year, now.month, now.day).toIso8601String();
++    // When today already has completed/skipped rows it stays untouched and
++    // the replacement covers only tomorrow onwards.
++    final replaceFromIso = (replaceFrom ?? DateTime.utc(now.year, now.month, now.day)).toIso8601String();
+     await db.transaction((tx) async {
+       final changed = await tx.update(
+         'goals',
+@@ -116,12 +120,12 @@ class SqliteGoalRepository implements GoalRepository {
+           'daily_actions',
+           where:
+               "goal_id = ? AND action_date >= ? AND status NOT IN ('completed', 'skipped')",
+-          whereArgs: [goal.id, today],
++          whereArgs: [goal.id, replaceFromIso],
+         );
+       }
+       for (final action in actions ?? <DailyAction>[]) {
+         if (replace) {
+-          if (action.actionDate.toIso8601String().compareTo(today) < 0) {
++          if (action.actionDate.toIso8601String().compareTo(replaceFromIso) < 0) {
+             continue;
+           }
+           await insertRegeneratedAction(tx, action.toMap());
+diff --git a/lib/features/Goals/presentation/bloc/goal_cubit.dart b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+index c062f23..a7ad342 100644
+--- a/lib/features/Goals/presentation/bloc/goal_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+@@ -79,7 +79,50 @@ class GoalCubit extends Cubit<GoalState> {
+       if (existing?.needsReview ?? false) {
+         throw StateError('progressNeedsReview');
+       }
+-      final plan = _planIfSupported(goal, forUpdate: true);
++      // Match the skip planner's closed-today rule: once today has a
++      // completed or skipped action, today's rows stay as they are and
++      // only tomorrow onwards is replanned. Without this, editing a goal
++      // (e.g. shortening the deadline back after an approved skip
++      // extension) re-dealt today a full fresh share on top of what was
++      // already done, adding extra tasks to Today.
++      final today = _calendarDate(DateTime.now());
++      final todayActions = (await _actionRepository.getForGoal(goal.id))
++          .where((a) => _calendarDate(a.actionDate) == today)
++          .toList();
++      final closedToday = todayActions.any(
++        (a) =>
++            a.status == DailyActionStatus.completed ||
++            a.status == DailyActionStatus.skipped,
++      );
++      final reservedToday = closedToday
++          ? todayActions
++                .where(
++                  (a) =>
++                      a.status == DailyActionStatus.planned ||
++                      a.status == DailyActionStatus.missed,
++                )
++                .fold<double>(
++                  0,
++                  (sum, a) => sum + a.plannedValue - a.completedValue,
++                )
++          : 0.0;
++      // The rule only applies when there is a future day to plan into.
++      // With the deadline on today itself, remaining work has nowhere
++      // else to go, so today is replanned as before.
++      final goalEnd = goal.deadline ?? goal.endDate;
++      final tomorrow = today.add(const Duration(days: 1));
++      final keepClosedToday =
++          closedToday &&
++          goalEnd != null &&
++          !_calendarDate(goalEnd).isBefore(tomorrow);
++      final plan = _planIfSupported(
++        goal,
++        forUpdate: true,
++        startDateOverride: keepClosedToday ? tomorrow : null,
++        currentAmountOverride: keepClosedToday
++            ? goal.currentValue + reservedToday
++            : null,
++      );
+       // _goalWithPlanTarget recomputes completion for quantitative goals:
+       // raising the target reopens the goal, lowering it completes it.
+       final savedGoal = _goalWithPlanTarget(goal, plan);
+@@ -90,6 +133,7 @@ class GoalCubit extends Cubit<GoalState> {
+           actions: plan?.actions,
+           replace: true,
+           previous: existing,
++          replaceFrom: keepClosedToday ? tomorrow : null,
+         );
+       } else {
+         if (existing != null && goal.currentValue != existing.currentValue) {
+@@ -174,7 +218,12 @@ class GoalCubit extends Cubit<GoalState> {
+     return updatedGoals;
+   }
+ 
+-  GoalPlanningResult? _planIfSupported(Goal goal, {bool forUpdate = false}) {
++  GoalPlanningResult? _planIfSupported(
++    Goal goal, {
++    bool forUpdate = false,
++    DateTime? startDateOverride,
++    double? currentAmountOverride,
++  }) {
+     if (goal.needsReview) return null;
+     if (goal.type == GoalType.recurring) {
+       final frequency = goal.frequency;
+@@ -224,15 +273,16 @@ class GoalCubit extends Cubit<GoalState> {
+         // future amount and under-plan the remaining work. A new goal keeps
+         // its full range so past days are recorded as history.
+         startDate:
+-            (forUpdate ||
+-                    goal.dailyCap != null ||
+-                    goal.availableWeekdays.isNotEmpty) &&
+-                goal.startDate.isBefore(today)
+-            ? today
+-            : goal.startDate,
++            startDateOverride ??
++            ((forUpdate ||
++                        goal.dailyCap != null ||
++                        goal.availableWeekdays.isNotEmpty) &&
++                    goal.startDate.isBefore(today)
++                ? today
++                : goal.startDate),
+         endDate: endDate,
+         targetAmount: target,
+-        currentAmount: goal.currentValue,
++        currentAmount: currentAmountOverride ?? goal.currentValue,
+         availableWeekdays: goal.availableWeekdays,
+         dailyCap: goal.dailyCap,
+         unit: unit,
+diff --git a/pubspec.yaml b/pubspec.yaml
+index 729ccdb..51041d9 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+ # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+ # In Windows, build-name is used as the major, minor, and patch parts
+ # of the product and file versions while build-number is used as the build suffix.
+-version: 1.0.0+1
++version: 1.0.20+37
+ 
+ environment:
+   # Minimum is Dart 3.10 / Flutter 3.38 (timezone 0.11.2 requires it). Built
+diff --git a/test/goal_edit_closed_today_test.dart b/test/goal_edit_closed_today_test.dart
+new file mode 100644
+index 0000000..af21860
+--- /dev/null
++++ b/test/goal_edit_closed_today_test.dart
+@@ -0,0 +1,122 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/domain/models/daily_action.dart';
++import 'package:trajectory/features/Goals/domain/models/daily_action_status.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++/// Regression: editing a goal after undoing skips must not add extra
++/// tasks to a today that already has completed actions. Skip/undo plan
++/// around a "closed" today (they reserve today's open rows and replan
++/// from tomorrow); the goal-edit path used to ignore that and re-deal
++/// today a full fresh share, duplicating open tasks on Today.
++void main() {
++  test('goal edit after skip-undo keeps a closed today untouched', () async {
++    final now = DateTime.now();
++    final today = DateTime.utc(now.year, now.month, now.day);
++    final tomorrow = today.add(const Duration(days: 1));
++    final path = '/tmp/closed-today-${now.microsecondsSinceEpoch}.db';
++    final db = GoalDatabase(databasePath: path);
++    final gr = SqliteGoalRepository(database: db);
++    final ar = SqliteDailyActionRepository(database: db);
++    final gc = GoalCubit(repository: gr, actionRepository: ar);
++    final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++    addTearDown(() async {
++      await gc.close();
++      await ac.close();
++      await db.close();
++      if (File(path).existsSync()) File(path).deleteSync();
++    });
++
++    // 8 pages over today+tomorrow, at most 4 per day: 4 tasks today.
++    await gc.addGoal(
++      Goal(
++        id: 'g',
++        title: 'Read',
++        type: GoalType.quantitative,
++        startDate: today,
++        deadline: tomorrow,
++        targetValue: 8,
++        unit: 'pages',
++        dailyCap: 4,
++      ),
++    );
++    await ac.loadToday();
++    expect(ac.state.errorMessage, isNull);
++
++    Future<List<DailyAction>> todayRows() => ar.getForDate(today);
++    Future<List<DailyAction>> openToday() async => (await todayRows())
++        .where(
++          (a) =>
++              a.status == DailyActionStatus.planned ||
++              a.status == DailyActionStatus.missed,
++        )
++        .toList();
++
++    expect((await openToday()).length, 4, reason: '4 tasks planned today');
++
++    // Complete 2, like he did.
++    final initial = await openToday();
++    await ac.completeAction(initial[0].id);
++    await ac.completeAction(initial[1].id);
++    expect(ac.state.errorMessage, isNull);
++    expect((await openToday()).length, 2, reason: '2 tasks left today');
++
++    // Skip the 2 left, approving the deadline extension when asked.
++    for (final a in await openToday()) {
++      final plan = await ac.previewSkip(a.id);
++      final approvedEnd = (plan?.extendsDeadline ?? false)
++          ? (plan!.goal.deadline ?? plan.goal.endDate)!.toIso8601String()
++          : null;
++      await ac.skipAction(a.id, approvedEnd: approvedEnd);
++      expect(ac.state.errorMessage, isNull);
++    }
++    final extended = (await gr.getGoals()).single;
++    expect(
++      extended.deadline!.isAfter(tomorrow),
++      isTrue,
++      reason: 'the skip extended the deadline',
++    );
++
++    // Undo both skips: 2 open tasks back on today.
++    final skipped = (await todayRows())
++        .where((a) => a.status == DailyActionStatus.skipped)
++        .toList();
++    expect(skipped.length, 2);
++    for (final a in skipped) {
++      await ac.undoSkip(a.id);
++      expect(ac.state.errorMessage, isNull);
++    }
++    expect((await openToday()).length, 2, reason: 'undo restored 2 tasks');
++
++    // Set the deadline back to the original date, like he did.
++    await gc.updateGoal(extended.copyWith(deadline: tomorrow));
++    expect(gc.state.errorMessage, isNull);
++
++    final rows = await todayRows();
++    final completedToday = rows
++        .where((a) => a.status == DailyActionStatus.completed)
++        .length;
++    final open = await openToday();
++    expect(completedToday, 2, reason: 'completed rows are untouched');
++    expect(
++      open.length,
++      2,
++      reason: 'no extra tasks are dealt onto a closed today',
++    );
++    expect(
++      open.fold<double>(0, (s, a) => s + a.plannedValue - a.completedValue),
++      2,
++      reason: 'the 2 pages he still owes today, not a fresh share',
++    );
++    final tomorrowValue = (await ar.getForDate(tomorrow))
++        .where((a) => a.status == DailyActionStatus.planned)
++        .fold<double>(0, (s, a) => s + a.plannedValue);
++    expect(tomorrowValue, 4, reason: 'the rest lands on tomorrow, within cap');
++  });
++}
+diff --git a/test/skip_snackbar_undo_test.dart b/test/skip_snackbar_undo_test.dart
+new file mode 100644
+index 0000000..c29dccf
+--- /dev/null
++++ b/test/skip_snackbar_undo_test.dart
+@@ -0,0 +1,168 @@
++import 'dart:io';
++
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/domain/models/daily_action.dart';
++import 'package:trajectory/features/Goals/domain/models/daily_action_status.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++/// Harness that mimics the real flow: the skip starts from a tile whose
++/// widget is REMOVED by the reload the skip triggers, so the context the
++/// snackbar captured is dead by the time "Undo skip" is tapped.
++class _Harness extends StatefulWidget {
++  const _Harness({super.key, required this.onTileContext});
++
++  final ValueSetter<BuildContext> onTileContext;
++
++  @override
++  State<_Harness> createState() => _HarnessState();
++}
++
++class _HarnessState extends State<_Harness> {
++  bool tileAlive = true;
++
++  void removeTile() => setState(() => tileAlive = false);
++
++  @override
++  Widget build(BuildContext context) {
++    return Column(
++      children: [
++        if (tileAlive)
++          Builder(
++            builder: (tileContext) {
++              widget.onTileContext(tileContext);
++              return const SizedBox(height: 8);
++            },
++          ),
++        const Expanded(child: DailyActionsBody()),
++      ],
++    );
++  }
++}
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  // Regression: the skip snackbar's "Undo skip" captured the originating
++  // tile's context. Skipping reloads the plan and unmounts that tile, so
++  // tapping undo read cubits from a dead context and silently did
++  // nothing. Both the Today screen and the goal-details screen call the
++  // same changeActionSkip, which this exercises.
++  testWidgets('undo from the skip snackbar works after its origin is gone', (
++    tester,
++  ) async {
++    SharedPreferences.setMockInitialValues({});
++    tester.view.physicalSize = const Size(390, 844);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++
++    final now = DateTime.now();
++    final today = DateTime.utc(now.year, now.month, now.day);
++    final path = '/tmp/skip-snack-${DateTime.now().microsecondsSinceEpoch}.db';
++    final db = GoalDatabase(databasePath: path);
++    final gr = SqliteGoalRepository(database: db);
++    final ar = SqliteDailyActionRepository(database: db);
++    final gc = GoalCubit(repository: gr, actionRepository: ar);
++    final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++    addTearDown(() async {
++      await gc.close();
++      await ac.close();
++      await db.close();
++      if (File(path).existsSync()) File(path).deleteSync();
++    });
++
++    late DailyAction action;
++    await tester.runAsync(() async {
++      // Three slack days: skipping today never extends the deadline, so
++      // the flow stays dialog-free.
++      await gc.addGoal(
++        Goal(
++          id: 'g',
++          title: 'Read',
++          type: GoalType.quantitative,
++          startDate: today,
++          deadline: today.add(const Duration(days: 3)),
++          targetValue: 2,
++          unit: 'pages',
++        ),
++      );
++      await ac.loadToday();
++      expect(ac.state.errorMessage, isNull);
++      action = ac.state.actions.firstWhere((a) => a.actionDate == today);
++    });
++
++    final harnessKey = GlobalKey<_HarnessState>();
++    BuildContext? tileContext;
++    await tester.pumpWidget(
++      MultiBlocProvider(
++        providers: [
++          BlocProvider<GoalCubit>.value(value: gc),
++          BlocProvider<DailyActionCubit>.value(value: ac),
++        ],
++        child: MaterialApp(
++          locale: const Locale('en'),
++          supportedLocales: const [Locale('en'), Locale('ar')],
++          localizationsDelegates: appLocalizationsDelegates,
++          home: Scaffold(
++            body: _Harness(
++              key: harnessKey,
++              onTileContext: (ctx) => tileContext = ctx,
++            ),
++          ),
++        ),
++      ),
++    );
++    await tester.pump();
++    expect(tester.takeException(), isNull);
++
++    // Skip from the tile's context - exactly what the real menu does.
++    await tester.runAsync(() async {
++      await changeActionSkip(tileContext!, action);
++      await tester.pumpAndSettle();
++    });
++    expect(tester.takeException(), isNull);
++    await tester.runAsync(() async {
++      final rows = await ar.getForDate(today);
++      expect(
++        rows.any((a) => a.status == DailyActionStatus.skipped),
++        isTrue,
++        reason: 'the action is skipped before undo',
++      );
++    });
++    expect(find.text('Undo skip'), findsOneWidget);
++
++    // The reload removed the originating tile, like the real list does.
++    harnessKey.currentState!.removeTile();
++    await tester.pump();
++    expect(tileContext!.mounted, isFalse);
++
++    await tester.runAsync(() async {
++      await tester.tap(find.text('Undo skip'));
++      // The snackbar's onPressed does not return the flow's future, so
++      // give the real-async undo chain event-loop turns before settling.
++      await Future<void>.delayed(const Duration(milliseconds: 500));
++      await tester.pumpAndSettle();
++    });
++    expect(tester.takeException(), isNull);
++
++    await tester.runAsync(() async {
++      final rows = await ar.getForDate(today);
++      expect(
++        rows.any((a) => a.status == DailyActionStatus.skipped),
++        isFalse,
++        reason: 'undo restored the action',
++      );
++    });
++  });
++}
