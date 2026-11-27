@@ -445,5 +445,38 @@
         "type": "String"
       }
     }
-  }
+  },
+  "goalDoesNotFitTitle": "This goal no longer fits",
+  "goalDoesNotFitBody": "Left over ({unit}): {amount}. At {cap} per day it does not fit before the deadline. Today's list is filled up to your daily limit. Pick a fix below.",
+  "@goalDoesNotFitBody": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "cap": {
+        "type": "String"
+      }
+    }
+  },
+  "goalDoesNotFitBadge": "Does not fit",
+  "extendDeadlineTo": "Extend deadline to {date}",
+  "@extendDeadlineTo": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "raiseLimitTo": "Raise daily limit to {amount}",
+  "@raiseLimitTo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalFixApplied": "Plan updated"
 }

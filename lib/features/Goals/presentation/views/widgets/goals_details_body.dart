@@ -22,6 +22,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_activi
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_details_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_dialogs.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_note.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
 
 class GoalsDetailsBody extends StatelessWidget {
@@ -73,18 +74,31 @@ class GoalsDetailsBody extends StatelessWidget {
                             const SizedBox(height: 10),
                             BlocBuilder<DailyActionCubit, DailyActionState>(
                               builder: (context, actionState) {
-                                if (actionState.infeasibleGoalIds.contains(
+                                final shortfall =
+                                    actionState.shortfalls[currentGoal.id];
+                                if (actionState.unfixableGoalIds.contains(
                                   currentGoal.id,
                                 )) {
                                   return PlanningNotice(
                                     message: context.l10n.planInfeasible,
                                   );
                                 }
-                                return _TodayGoalActions(
-                                  goal: currentGoal,
-                                  actions: actionState.actions,
-                                  isLoading: actionState.isLoading,
-                                  errorMessage: actionState.errorMessage,
+                                return Column(
+                                  children: [
+                                    if (shortfall != null &&
+                                        currentGoal.status == GoalStatus.active)
+                                      GoalShortfallCard(
+                                        goal: currentGoal,
+                                        shortfall: shortfall,
+                                        showTitle: false,
+                                      ),
+                                    _TodayGoalActions(
+                                      goal: currentGoal,
+                                      actions: actionState.actions,
+                                      isLoading: actionState.isLoading,
+                                      errorMessage: actionState.errorMessage,
+                                    ),
+                                  ],
                                 );
                               },
                             ),

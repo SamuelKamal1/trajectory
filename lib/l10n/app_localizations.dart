@@ -1606,6 +1606,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{goal}: about {minutes} min no longer fits before the deadline.'**
   String scheduleConflictNoCompetitors(String goal, String minutes);
+
+  /// No description provided for @goalDoesNotFitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This goal no longer fits'**
+  String get goalDoesNotFitTitle;
+
+  /// No description provided for @goalDoesNotFitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Left over ({unit}): {amount}. At {cap} per day it does not fit before the deadline. Today\'s list is filled up to your daily limit. Pick a fix below.'**
+  String goalDoesNotFitBody(String amount, String unit, String cap);
+
+  /// No description provided for @goalDoesNotFitBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Does not fit'**
+  String get goalDoesNotFitBadge;
+
+  /// No description provided for @extendDeadlineTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Extend deadline to {date}'**
+  String extendDeadlineTo(String date);
+
+  /// No description provided for @raiseLimitTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Raise daily limit to {amount}'**
+  String raiseLimitTo(String amount);
+
+  /// No description provided for @goalFixApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan updated'**
+  String get goalFixApplied;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

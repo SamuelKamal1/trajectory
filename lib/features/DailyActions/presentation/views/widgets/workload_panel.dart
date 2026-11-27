@@ -235,7 +235,7 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
               '${context.l10n.unestimatedGoals}: $names',
               Icons.help_outline_rounded,
             ),
-          if (actionState.infeasibleGoalIds.isNotEmpty)
+          if (actionState.unfixableGoalIds.isNotEmpty)
             PlanningNotice(message: context.l10n.planInfeasible),
           if (actionState.scheduleConflicts.isNotEmpty)
             PlanningNotice(

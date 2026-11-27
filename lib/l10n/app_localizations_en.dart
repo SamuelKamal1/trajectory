@@ -817,4 +817,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String scheduleConflictNoCompetitors(String goal, String minutes) {
     return '$goal: about $minutes min no longer fits before the deadline.';
   }
+
+  @override
+  String get goalDoesNotFitTitle => 'This goal no longer fits';
+
+  @override
+  String goalDoesNotFitBody(String amount, String unit, String cap) {
+    return 'Left over ($unit): $amount. At $cap per day it does not fit before the deadline. Today\'s list is filled up to your daily limit. Pick a fix below.';
+  }
+
+  @override
+  String get goalDoesNotFitBadge => 'Does not fit';
+
+  @override
+  String extendDeadlineTo(String date) {
+    return 'Extend deadline to $date';
+  }
+
+  @override
+  String raiseLimitTo(String amount) {
+    return 'Raise daily limit to $amount';
+  }
+
+  @override
+  String get goalFixApplied => 'Plan updated';
 }

@@ -16,6 +16,7 @@ import 'package:trajectory/features/DailyActions/presentation/views/widgets/behi
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
 
 class DailyActionsBody extends StatelessWidget {
   const DailyActionsBody({super.key});
@@ -35,7 +36,8 @@ class DailyActionsBody extends StatelessWidget {
                 return Column(
                   children: [
                     _ActionSummary(state: state),
-                    if (state.infeasibleGoalIds.isNotEmpty)
+                    const GoalShortfallList(),
+                    if (state.unfixableGoalIds.isNotEmpty)
                       PlanningNotice(message: context.l10n.planInfeasible),
                   ],
                 );

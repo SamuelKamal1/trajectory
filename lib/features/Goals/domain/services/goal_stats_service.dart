@@ -48,9 +48,7 @@ class GoalStatsService {
           countedDays.add('c$key')) {
         completedDays++;
       }
-      if ((action.status == DailyActionStatus.missed ||
-              action.status == DailyActionStatus.rescheduled) &&
-          countedDays.add('m$key')) {
+      if (_isMissed(action, todayDate) && countedDays.add('m$key')) {
         missedDays++;
       }
     }
@@ -115,6 +113,7 @@ List<DayActivity> bucketActivity(
 ) {
   DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
   final end = dayOnly(today);
+  final todayUtc = DateTime.utc(today.year, today.month, today.day);
   final start = end.subtract(Duration(days: days - 1));
   final byDay = <DateTime, List<DailyAction>>{};
   for (final action in actions) {
@@ -140,13 +139,17 @@ List<DayActivity> bucketActivity(
                     ? a.completedValue
                     : 0.0),
           ),
-          hasMissed: dayActions.any(
-            (a) =>
-                a.status == DailyActionStatus.missed ||
-                a.status == DailyActionStatus.rescheduled,
-          ),
+          hasMissed: dayActions.any((a) => _isMissed(a, todayUtc)),
           isFuture: day.isAfter(end),
         );
       }(),
   ];
 }
+
+/// A day counts as missed when its action was left undone (missed), or was
+/// replanned on a day that has already passed. A rescheduled row dated today
+/// or later is only work moved by the planner, not a missed day.
+bool _isMissed(DailyAction action, DateTime todayUtc) =>
+    action.status == DailyActionStatus.missed ||
+    (action.status == DailyActionStatus.rescheduled &&
+        action.actionDate.isBefore(todayUtc));

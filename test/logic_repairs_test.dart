@@ -118,7 +118,11 @@ void main() {
       await ac.loadToday();
       expect(ac.state.infeasibleGoalIds, contains('g'));
       expect(ac.state.actions.any((a) => a.goalId == 'other'), isTrue);
-      expect(ac.state.actions.any((a) => a.goalId == 'g'), isFalse);
+      // Changed with the shortfall fix: the goal is flagged with fixes and
+      // its days are filled up to the limit instead of being emptied.
+      expect(ac.state.shortfalls['g']!.unplacedAmount, greaterThan(0));
+      final shown = ac.state.actions.where((a) => a.goalId == 'g');
+      expect(shown.every((a) => a.plannedValue <= .1 + 1e-9), isTrue);
     },
   );
   test('weekly occurrences obey selected weekdays', () {

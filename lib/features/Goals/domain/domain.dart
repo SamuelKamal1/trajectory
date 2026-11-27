@@ -6,3 +6,5 @@ export 'models/goal_stats.dart';
 export 'services/goal_planning_service.dart';
 export 'services/priority_scheduling_service.dart';
 export 'services/goal_stats_service.dart';
+export 'models/plan_shortfall.dart';
+export 'services/plan_shortfall_service.dart';

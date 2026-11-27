@@ -1,0 +1,1308 @@
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+index 963b137..d9ca27b 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+@@ -21,6 +21,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+   final DailyActionRepository _actionRepository;
+   final GoalRepository _goalRepository;
+   final GoalPlanningService _planningService;
++  final PlanShortfallService _shortfallService = PlanShortfallService();
+ 
+   Future<void> loadToday() async {
+     await _run(() async {
+@@ -285,7 +286,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+           whereArgs: [goal.id, today.toIso8601String()],
+         );
+         try {
+-          await _calculateGoal(goal, fromDate: tomorrow);
++          _setShortfall(
++            goal.id,
++            await _calculateGoal(goal, fromDate: tomorrow),
++          );
+         } on StateError catch (error) {
+           if (!error.toString().contains('planInfeasible')) rethrow;
+           await db.update(
+@@ -343,13 +347,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+         )
+         .map((g) => g.id)
+         .toSet();
+-    final actions = (await _actionRepository.getForDateRange(firstDate, today))
+-        .where(
+-          (a) =>
+-              activeIds.contains(a.goalId) &&
+-              !state.infeasibleGoalIds.contains(a.goalId),
+-        )
+-        .toList();
++    final actions = (await _actionRepository.getForDateRange(
++      firstDate,
++      today,
++    )).where((a) => activeIds.contains(a.goalId)).toList();
+     // Skips stay reversible after leaving today's overdue window.
+     for (final goal in goals.where((g) => activeIds.contains(g.id))) {
+       for (final a in await _actionRepository.getForGoal(goal.id)) {
+@@ -438,11 +439,12 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+ 
+   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+     try {
+-      await _calculateGoal(goal, fromDate: fromDate);
+-      final blocked = {...state.infeasibleGoalIds}..remove(goal.id);
+-      emit(state.copyWith(infeasibleGoalIds: blocked));
++      final shortfall = await _calculateGoal(goal, fromDate: fromDate);
++      _setShortfall(goal.id, shortfall);
+     } on StateError catch (error) {
+       if (!error.toString().contains('planInfeasible')) rethrow;
++      // Only habits with an impossible weekday/period combination reach
++      // this fallback; quantitative goals get a partial plan instead.
+       final repository = _actionRepository;
+       if (repository is SqliteDailyActionRepository) {
+         await (await repository.database).update(
+@@ -461,14 +463,28 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+     }
+   }
+ 
+-  Future<void> _calculateGoal(Goal goal, {DateTime? fromDate}) async {
++  /// Records or clears the "does not fit" state for one goal.
++  void _setShortfall(String goalId, PlanShortfall? shortfall) {
++    final ids = {...state.infeasibleGoalIds}..remove(goalId);
++    final shortfalls = {...state.shortfalls}..remove(goalId);
++    if (shortfall != null) {
++      ids.add(goalId);
++      shortfalls[goalId] = shortfall;
++    }
++    emit(state.copyWith(infeasibleGoalIds: ids, shortfalls: shortfalls));
++  }
++
++  /// Replans [goal] from [fromDate]. Returns the shortfall when the work does
++  /// not fit the deadline and daily limit; the plan is then filled up to the
++  /// limit and the rest is reported, never silently dropped.
++  Future<PlanShortfall?> _calculateGoal(Goal goal, {DateTime? fromDate}) async {
+     if (goal.needsReview || goal.status != GoalStatus.active) {
+       await _actionRepository.replaceFuture(
+         goal.id,
+         _calendarDate(DateTime.now()),
+         const [],
+       );
+-      return;
++      return null;
+     }
+     if (goal.type == GoalType.recurring &&
+         goal.endDate != null &&
+@@ -481,7 +497,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+         startDate = goalStart;
+       }
+       if (startDate.isAfter(_calendarDate(goal.endDate!))) {
+-        return;
++        return null;
+       }
+       final plan = _planningService.planRecurring(
+         goalId: goal.id,
+@@ -493,7 +509,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+         availableWeekdays: goal.availableWeekdays,
+       );
+       await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
+-      return;
++      return null;
+     }
+ 
+     final endDate = goal.deadline ?? goal.endDate;
+@@ -504,7 +520,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+         target == null ||
+         unit == null ||
+         goal.currentValue >= target) {
+-      return;
++      return null;
+     }
+     final today = _calendarDate(DateTime.now());
+     var startDate = _calendarDate(fromDate ?? today);
+@@ -513,7 +529,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       startDate = goalStart;
+     }
+     if (startDate.isAfter(_calendarDate(endDate))) {
+-      return;
++      return null;
+     }
+     final existingActions = await _actionRepository.getForDateRange(
+       startDate,
+@@ -539,22 +555,31 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       }
+       startDate = startDate.add(const Duration(days: 1));
+       if (startDate.isAfter(_calendarDate(endDate))) {
+-        return;
++        return null;
+       }
+     }
+-    final plan = _planningService.plan(
+-      GoalPlanningInput(
+-        goalId: goal.id,
+-        startDate: startDate,
+-        endDate: endDate,
+-        targetAmount: target,
+-        currentAmount: goal.currentValue + outstandingToday,
+-        availableWeekdays: goal.availableWeekdays,
+-        dailyCap: goal.dailyCap,
+-        unit: unit,
+-      ),
++    final input = GoalPlanningInput(
++      goalId: goal.id,
++      startDate: startDate,
++      endDate: endDate,
++      targetAmount: target,
++      currentAmount: goal.currentValue + outstandingToday,
++      availableWeekdays: goal.availableWeekdays,
++      dailyCap: goal.dailyCap,
++      unit: unit,
+     );
++    final partial = _shortfallService.plan(input);
++    if (partial != null) {
++      await _actionRepository.replaceFuture(
++        goal.id,
++        startDate,
++        partial.actions,
++      );
++      return partial.shortfall;
++    }
++    final plan = _planningService.plan(input);
+     await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
++    return null;
+   }
+ 
+   Future<void> _reloadCurrentRange() async {
+@@ -573,13 +598,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+         )
+         .map((g) => g.id)
+         .toSet();
+-    final actions = (await _actionRepository.getForDateRange(start, end))
+-        .where(
+-          (a) =>
+-              allowed.contains(a.goalId) &&
+-              !state.infeasibleGoalIds.contains(a.goalId),
+-        )
+-        .toList();
++    final actions = (await _actionRepository.getForDateRange(
++      start,
++      end,
++    )).where((a) => allowed.contains(a.goalId)).toList();
+     emit(
+       state.copyWith(
+         status: DailyActionStatusState.loaded,
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_state.dart b/lib/features/DailyActions/presentation/bloc/daily_action_state.dart
+index c526d85..e31bbcf 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_state.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_state.dart
+@@ -11,6 +11,7 @@ class DailyActionState {
+     this.endDate,
+     this.hasOlderOverdue = false,
+     this.infeasibleGoalIds = const {},
++    this.shortfalls = const {},
+     this.scheduleConflicts = const [],
+   });
+ 
+@@ -24,6 +25,14 @@ class DailyActionState {
+   final bool hasOlderOverdue;
+   final Set<String> infeasibleGoalIds;
+ 
++  /// Goals whose remaining work does not fit their deadline and daily limit,
++  /// with the fixes that would make them fit.
++  final Map<String, PlanShortfall> shortfalls;
++
++  /// Infeasible goals with no offered fix (habits with no eligible day).
++  Set<String> get unfixableGoalIds =>
++      infeasibleGoalIds.difference(shortfalls.keys.toSet());
++
+   /// Work the priority budget pass could not place before its deadline.
+   final List<ScheduleConflict> scheduleConflicts;
+ 
+@@ -40,6 +49,7 @@ class DailyActionState {
+     DateTime? endDate,
+     bool? hasOlderOverdue,
+     Set<String>? infeasibleGoalIds,
++    Map<String, PlanShortfall>? shortfalls,
+     List<ScheduleConflict>? scheduleConflicts,
+     bool clearError = false,
+   }) {
+@@ -51,6 +61,7 @@ class DailyActionState {
+       endDate: endDate ?? this.endDate,
+       hasOlderOverdue: hasOlderOverdue ?? this.hasOlderOverdue,
+       infeasibleGoalIds: infeasibleGoalIds ?? this.infeasibleGoalIds,
++      shortfalls: shortfalls ?? this.shortfalls,
+       scheduleConflicts: scheduleConflicts ?? this.scheduleConflicts,
+     );
+   }
+diff --git a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+index 116e585..06c5c43 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+@@ -15,6 +15,7 @@ import 'package:trajectory/features/DailyActions/presentation/views/widgets/dail
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/domain/domain.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
+ 
+ class DailyActionsBody extends StatelessWidget {
+   const DailyActionsBody({super.key});
+@@ -34,7 +35,8 @@ class DailyActionsBody extends StatelessWidget {
+                 return Column(
+                   children: [
+                     _ActionSummary(state: state),
+-                    if (state.infeasibleGoalIds.isNotEmpty)
++                    const GoalShortfallList(),
++                    if (state.unfixableGoalIds.isNotEmpty)
+                       PlanningNotice(message: context.l10n.planInfeasible),
+                   ],
+                 );
+diff --git a/lib/features/DailyActions/presentation/views/widgets/workload_panel.dart b/lib/features/DailyActions/presentation/views/widgets/workload_panel.dart
+index 4c7a27a..9aa47e3 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/workload_panel.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/workload_panel.dart
+@@ -235,7 +235,7 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
+               '${context.l10n.unestimatedGoals}: $names',
+               Icons.help_outline_rounded,
+             ),
+-          if (actionState.infeasibleGoalIds.isNotEmpty)
++          if (actionState.unfixableGoalIds.isNotEmpty)
+             PlanningNotice(message: context.l10n.planInfeasible),
+           if (actionState.scheduleConflicts.isNotEmpty)
+             PlanningNotice(
+diff --git a/lib/features/Goals/domain/domain.dart b/lib/features/Goals/domain/domain.dart
+index c1ea78c..0aa510d 100644
+--- a/lib/features/Goals/domain/domain.dart
++++ b/lib/features/Goals/domain/domain.dart
+@@ -6,3 +6,5 @@ export 'models/goal_stats.dart';
+ export 'services/goal_planning_service.dart';
+ export 'services/priority_scheduling_service.dart';
+ export 'services/goal_stats_service.dart';
++export 'models/plan_shortfall.dart';
++export 'services/plan_shortfall_service.dart';
+diff --git a/lib/features/Goals/domain/models/plan_shortfall.dart b/lib/features/Goals/domain/models/plan_shortfall.dart
+new file mode 100644
+index 0000000..aaa7186
+--- /dev/null
++++ b/lib/features/Goals/domain/models/plan_shortfall.dart
+@@ -0,0 +1,23 @@
++/// Work that cannot be placed before a goal's deadline within its daily
++/// limit, plus the smallest changes that would make the goal fit again.
++class PlanShortfall {
++  const PlanShortfall({
++    required this.goalId,
++    required this.unplacedAmount,
++    this.dailyCap,
++    this.suggestedDeadline,
++    this.suggestedDailyCap,
++  });
++
++  final String goalId;
++
++  /// Amount left over after every eligible day is filled up to the limit.
++  final double unplacedAmount;
++  final double? dailyCap;
++
++  /// Earliest later deadline that fits, null when none within a year does.
++  final DateTime? suggestedDeadline;
++
++  /// Smallest daily limit that fits the current deadline.
++  final double? suggestedDailyCap;
++}
+diff --git a/lib/features/Goals/domain/services/goal_stats_service.dart b/lib/features/Goals/domain/services/goal_stats_service.dart
+index f25d217..87c3e43 100644
+--- a/lib/features/Goals/domain/services/goal_stats_service.dart
++++ b/lib/features/Goals/domain/services/goal_stats_service.dart
+@@ -48,9 +48,7 @@ class GoalStatsService {
+           countedDays.add('c$key')) {
+         completedDays++;
+       }
+-      if ((action.status == DailyActionStatus.missed ||
+-              action.status == DailyActionStatus.rescheduled) &&
+-          countedDays.add('m$key')) {
++      if (_isMissed(action, todayDate) && countedDays.add('m$key')) {
+         missedDays++;
+       }
+     }
+@@ -115,6 +113,7 @@ List<DayActivity> bucketActivity(
+ ) {
+   DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+   final end = dayOnly(today);
++  final todayUtc = DateTime.utc(today.year, today.month, today.day);
+   final start = end.subtract(Duration(days: days - 1));
+   final byDay = <DateTime, List<DailyAction>>{};
+   for (final action in actions) {
+@@ -140,13 +139,17 @@ List<DayActivity> bucketActivity(
+                     ? a.completedValue
+                     : 0.0),
+           ),
+-          hasMissed: dayActions.any(
+-            (a) =>
+-                a.status == DailyActionStatus.missed ||
+-                a.status == DailyActionStatus.rescheduled,
+-          ),
++          hasMissed: dayActions.any((a) => _isMissed(a, todayUtc)),
+           isFuture: day.isAfter(end),
+         );
+       }(),
+   ];
+ }
++
++/// A day counts as missed when its action was left undone (missed), or was
++/// replanned on a day that has already passed. A rescheduled row dated today
++/// or later is only work moved by the planner, not a missed day.
++bool _isMissed(DailyAction action, DateTime todayUtc) =>
++    action.status == DailyActionStatus.missed ||
++    (action.status == DailyActionStatus.rescheduled &&
++        action.actionDate.isBefore(todayUtc));
+diff --git a/lib/features/Goals/domain/services/plan_shortfall_service.dart b/lib/features/Goals/domain/services/plan_shortfall_service.dart
+new file mode 100644
+index 0000000..e475ffa
+--- /dev/null
++++ b/lib/features/Goals/domain/services/plan_shortfall_service.dart
+@@ -0,0 +1,120 @@
++import '../models/daily_action.dart';
++import '../models/goal_planning_input.dart';
++import '../models/plan_shortfall.dart';
++
++/// A plan that fills each eligible day up to the daily limit and reports
++/// what is left over, instead of refusing to plan at all.
++class PartialPlan {
++  const PartialPlan({required this.actions, required this.shortfall});
++  final List<DailyAction> actions;
++  final PlanShortfall shortfall;
++}
++
++class PlanShortfallService {
++  static const int _precision = 100;
++  static const int _maxExtensionDays = 366;
++
++  /// Returns null when [input] fits (no daily limit, or the limit is enough).
++  PartialPlan? plan(GoalPlanningInput input) {
++    final days = _eligibleDays(input, input.startDate, input.endDate);
++    final remaining = _cents(input.remainingAmount);
++    if (remaining <= 0) return null;
++    final perDay = _perDayCents(input.dailyCap, remaining);
++    if (days.isNotEmpty &&
++        (perDay == null || perDay * days.length >= remaining)) {
++      return null;
++    }
++
++    var left = remaining;
++    final actions = <DailyAction>[];
++    if (perDay != null && perDay > 0) {
++      for (final day in days) {
++        if (left <= 0) break;
++        final amount = left < perDay ? left : perDay;
++        left -= amount;
++        actions.add(
++          DailyAction(
++            id: _actionId(input.goalId, day),
++            goalId: input.goalId,
++            actionDate: day,
++            plannedValue: amount / _precision,
++            unit: input.unit,
++          ),
++        );
++      }
++    }
++    return PartialPlan(
++      actions: List.unmodifiable(actions),
++      shortfall: PlanShortfall(
++        goalId: input.goalId,
++        unplacedAmount: left / _precision,
++        dailyCap: input.dailyCap,
++        suggestedDeadline: _suggestedDeadline(input, remaining, perDay),
++        suggestedDailyCap: _suggestedCap(input, remaining, days.length),
++      ),
++    );
++  }
++
++  DateTime? _suggestedDeadline(
++    GoalPlanningInput input,
++    int remaining,
++    int? perDay,
++  ) {
++    if (perDay == null || perDay <= 0) return null;
++    var count = _eligibleDays(input, input.startDate, input.endDate).length;
++    var day = input.endDate;
++    for (var i = 0; i < _maxExtensionDays; i++) {
++      day = day.add(const Duration(days: 1));
++      if (_isEligible(input, day)) count++;
++      if (count > 0 && perDay * count >= remaining) return day;
++    }
++    return null;
++  }
++
++  double? _suggestedCap(GoalPlanningInput input, int remaining, int days) {
++    if (days == 0) return null;
++    final integral = remaining % _precision == 0;
++    if (integral) {
++      return ((remaining ~/ _precision) / days).ceilToDouble();
++    }
++    return (remaining / days).ceil() / _precision;
++  }
++
++  /// Whole units when the work is countable and the limit is one or more,
++  /// matching how [GoalPlanningService] splits a daily amount.
++  int? _perDayCents(double? cap, int remaining) {
++    if (cap == null) return null;
++    if (!cap.isFinite || cap <= 0) return 0;
++    final integral = remaining % _precision == 0;
++    if (integral && cap >= 1) return cap.floor() * _precision;
++    return (cap * _precision).floor();
++  }
++
++  List<DateTime> _eligibleDays(
++    GoalPlanningInput input,
++    DateTime start,
++    DateTime end,
++  ) {
++    final days = <DateTime>[];
++    for (
++      var day = start;
++      !day.isAfter(end);
++      day = day.add(const Duration(days: 1))
++    ) {
++      if (_isEligible(input, day)) days.add(day);
++    }
++    return days;
++  }
++
++  bool _isEligible(GoalPlanningInput input, DateTime day) =>
++      input.availableWeekdays.isEmpty ||
++      input.availableWeekdays.contains(day.weekday);
++
++  int _cents(double value) => (value * _precision).round();
++
++  String _actionId(String goalId, DateTime date) {
++    final month = date.month.toString().padLeft(2, '0');
++    final day = date.day.toString().padLeft(2, '0');
++    return '$goalId-${date.year}-$month-$day';
++  }
++}
+diff --git a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+index 55c436c..56b7810 100644
+--- a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
++++ b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+@@ -4,6 +4,7 @@ import 'package:trajectory/constant.dart';
+ import 'package:trajectory/core/utils/date_format.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
+ 
+ class ActiveGoalsTile extends StatelessWidget {
+   const ActiveGoalsTile({super.key, required this.goal});
+@@ -54,6 +55,7 @@ class ActiveGoalsTile extends StatelessWidget {
+                       ).copyWith(color: isCompleted ? primaryColor : null),
+                     ),
+                   ),
++                  if (!isCompleted) GoalShortfallBadge(goalId: currentGoal.id),
+                 ],
+               ),
+               if (currentGoal.type == GoalType.recurring)
+diff --git a/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart b/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart
+new file mode 100644
+index 0000000..218c18d
+--- /dev/null
++++ b/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart
+@@ -0,0 +1,237 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:trajectory/core/locale/l10n_ext.dart';
++import 'package:trajectory/core/utils/date_format.dart';
++import 'package:trajectory/core/utils/number_format.dart';
++import 'package:trajectory/core/widgets/app_snakbars.dart';
++import 'package:trajectory/core/widgets/planning_style.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++
++/// Tells the user a goal no longer fits its deadline and daily limit and
++/// offers the two smallest fixes: a later deadline or a higher daily limit.
++class GoalShortfallCard extends StatelessWidget {
++  const GoalShortfallCard({
++    super.key,
++    required this.goal,
++    required this.shortfall,
++    this.showTitle = true,
++  });
++
++  final Goal goal;
++  final PlanShortfall shortfall;
++
++  /// Lists of several goals name each goal; the goal's own page does not.
++  final bool showTitle;
++
++  @override
++  Widget build(BuildContext context) {
++    final accent = PlanningStyle.accent(context);
++    final scheme = Theme.of(context).colorScheme;
++    final locale = Localizations.localeOf(context).languageCode;
++    final deadline = shortfall.suggestedDeadline;
++    final cap = shortfall.suggestedDailyCap;
++    return Container(
++      width: double.infinity,
++      margin: const EdgeInsets.symmetric(vertical: 8),
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        color: accent.withValues(alpha: .07),
++        border: Border.fromBorderSide(PlanningStyle.border(context)),
++        borderRadius: BorderRadius.circular(12),
++      ),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Row(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              Icon(Icons.event_busy_outlined, size: 22, color: accent),
++              const SizedBox(width: 10),
++              Expanded(
++                child: Text(
++                  showTitle
++                      ? '${goal.title}: ${context.l10n.goalDoesNotFitTitle}'
++                      : context.l10n.goalDoesNotFitTitle,
++                  style: TextStyle(
++                    color: scheme.onSurface,
++                    fontWeight: FontWeight.w600,
++                  ),
++                ),
++              ),
++            ],
++          ),
++          const SizedBox(height: 8),
++          Text(
++            shortfall.dailyCap == null
++                ? context.l10n.planInfeasible
++                : context.l10n.goalDoesNotFitBody(
++                    formatQuantity(shortfall.unplacedAmount.ceilToDouble()),
++                    goal.unit ?? '',
++                    formatQuantity(shortfall.dailyCap!),
++                  ),
++            style: TextStyle(color: scheme.onSurface, height: 1.5),
++          ),
++          if (deadline != null || cap != null) const SizedBox(height: 12),
++          if (deadline != null)
++            _FixButton(
++              label: context.l10n.extendDeadlineTo(
++                formatShortDate(deadline, locale: locale),
++              ),
++              icon: Icons.event_available_outlined,
++              onPressed: () =>
++                  _apply(context, goal.copyWith(deadline: deadline)),
++            ),
++          if (deadline != null && cap != null) const SizedBox(height: 8),
++          if (cap != null)
++            _FixButton(
++              label: context.l10n.raiseLimitTo(formatQuantity(cap)),
++              icon: Icons.speed_outlined,
++              onPressed: () => _apply(context, goal.copyWith(dailyCap: cap)),
++            ),
++        ],
++      ),
++    );
++  }
++
++  Future<void> _apply(BuildContext context, Goal updated) async {
++    final goals = context.read<GoalCubit>();
++    final actions = context.read<DailyActionCubit>();
++    await goals.updateGoal(updated);
++    final error = goals.state.errorMessage;
++    if (error != null) {
++      if (context.mounted) {
++        AppSnakbars.showError(context, message: context.l10n.planInfeasible);
++      }
++      return;
++    }
++    final saved = goals.state.goals.firstWhere(
++      (g) => g.id == updated.id,
++      orElse: () => updated,
++    );
++    await actions.recalculateGoal(saved);
++    if (context.mounted) {
++      AppSnakbars.showSuccess(context, message: context.l10n.goalFixApplied);
++    }
++  }
++}
++
++class _FixButton extends StatelessWidget {
++  const _FixButton({
++    required this.label,
++    required this.icon,
++    required this.onPressed,
++  });
++
++  final String label;
++  final IconData icon;
++  final VoidCallback onPressed;
++
++  @override
++  Widget build(BuildContext context) {
++    return SizedBox(
++      width: double.infinity,
++      child: OutlinedButton.icon(
++        style: OutlinedButton.styleFrom(
++          foregroundColor: PlanningStyle.accent(context),
++          minimumSize: const Size(0, 48),
++          shape: RoundedRectangleBorder(
++            borderRadius: BorderRadius.circular(10),
++          ),
++        ),
++        onPressed: onPressed,
++        icon: Icon(icon, size: 18),
++        label: Text(label, textAlign: TextAlign.center),
++      ),
++    );
++  }
++}
++
++/// One card per active goal that does not fit, for the Daily Actions screen.
++class GoalShortfallList extends StatelessWidget {
++  const GoalShortfallList({super.key});
++
++  @override
++  Widget build(BuildContext context) {
++    return BlocBuilder<DailyActionCubit, DailyActionState>(
++      buildWhen: (a, b) => a.shortfalls != b.shortfalls,
++      builder: (context, actionState) {
++        if (actionState.shortfalls.isEmpty) return const SizedBox.shrink();
++        return BlocBuilder<GoalCubit, GoalState>(
++          builder: (context, goalState) {
++            return Column(
++              children: [
++                for (final goal in goalState.goals)
++                  if (goal.status == GoalStatus.active &&
++                      actionState.shortfalls[goal.id] != null)
++                    GoalShortfallCard(
++                      goal: goal,
++                      shortfall: actionState.shortfalls[goal.id]!,
++                    ),
++              ],
++            );
++          },
++        );
++      },
++    );
++  }
++}
++
++/// Small marker for goal rows: this goal does not fit as planned.
++class GoalShortfallBadge extends StatelessWidget {
++  const GoalShortfallBadge({super.key, required this.goalId});
++  final String goalId;
++
++  @override
++  Widget build(BuildContext context) {
++    final DailyActionCubit cubit;
++    try {
++      cubit = context.read<DailyActionCubit>();
++    } catch (_) {
++      // No provider above: rows can render without the planner (previews, isolated widgets).
++      return const SizedBox.shrink();
++    }
++    return BlocBuilder<DailyActionCubit, DailyActionState>(
++      bloc: cubit,
++      buildWhen: (a, b) =>
++          a.shortfalls.containsKey(goalId) != b.shortfalls.containsKey(goalId),
++      builder: (context, state) => state.shortfalls.containsKey(goalId)
++          ? _badge(context)
++          : const SizedBox.shrink(),
++    );
++  }
++
++  Widget _badge(BuildContext context) {
++    final accent = PlanningStyle.accent(context);
++    return Padding(
++      padding: const EdgeInsetsDirectional.only(start: 8),
++      child: Container(
++        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
++        decoration: BoxDecoration(
++          color: accent.withValues(alpha: .12),
++          borderRadius: BorderRadius.circular(8),
++          border: Border.fromBorderSide(PlanningStyle.border(context)),
++        ),
++        child: Row(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Icon(Icons.event_busy_outlined, size: 14, color: accent),
++            const SizedBox(width: 4),
++            Text(
++              context.l10n.goalDoesNotFitBadge,
++              style: TextStyle(
++                color: Theme.of(context).colorScheme.onSurface,
++                fontSize: 12,
++                fontWeight: FontWeight.w600,
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+index 82e44f6..2379071 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+@@ -22,6 +22,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_activi
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_details_banner.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_dialogs.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_note.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_header.dart';
+ 
+ class GoalsDetailsBody extends StatelessWidget {
+@@ -73,18 +74,31 @@ class GoalsDetailsBody extends StatelessWidget {
+                             const SizedBox(height: 10),
+                             BlocBuilder<DailyActionCubit, DailyActionState>(
+                               builder: (context, actionState) {
+-                                if (actionState.infeasibleGoalIds.contains(
++                                final shortfall =
++                                    actionState.shortfalls[currentGoal.id];
++                                if (actionState.unfixableGoalIds.contains(
+                                   currentGoal.id,
+                                 )) {
+                                   return PlanningNotice(
+                                     message: context.l10n.planInfeasible,
+                                   );
+                                 }
+-                                return _TodayGoalActions(
+-                                  goal: currentGoal,
+-                                  actions: actionState.actions,
+-                                  isLoading: actionState.isLoading,
+-                                  errorMessage: actionState.errorMessage,
++                                return Column(
++                                  children: [
++                                    if (shortfall != null &&
++                                        currentGoal.status == GoalStatus.active)
++                                      GoalShortfallCard(
++                                        goal: currentGoal,
++                                        shortfall: shortfall,
++                                        showTitle: false,
++                                      ),
++                                    _TodayGoalActions(
++                                      goal: currentGoal,
++                                      actions: actionState.actions,
++                                      isLoading: actionState.isLoading,
++                                      errorMessage: actionState.errorMessage,
++                                    ),
++                                  ],
+                                 );
+                               },
+                             ),
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 3cf87f2..92c1282 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -418,5 +418,38 @@
+         "type": "String"
+       }
+     }
+-  }
++  },
++  "goalDoesNotFitTitle": "الهدف ده مبقاش ممكن",
++  "goalDoesNotFitBody": "الباقي برّه الخطة ({unit}): {amount}. بحد {cap} في اليوم مش داخل قبل الموعد النهائي. قائمة النهارده اتملت لحد حدك اليومي. اختار حل من تحت.",
++  "@goalDoesNotFitBody": {
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      },
++      "unit": {
++        "type": "String"
++      },
++      "cap": {
++        "type": "String"
++      }
++    }
++  },
++  "goalDoesNotFitBadge": "مش ممكن",
++  "extendDeadlineTo": "مدد الموعد لـ {date}",
++  "@extendDeadlineTo": {
++    "placeholders": {
++      "date": {
++        "type": "String"
++      }
++    }
++  },
++  "raiseLimitTo": "ارفع الحد اليومي لـ {amount}",
++  "@raiseLimitTo": {
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "goalFixApplied": "الخطة اتحدثت"
+ }
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 43400fc..5f42418 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -432,5 +432,38 @@
+         "type": "String"
+       }
+     }
+-  }
++  },
++  "goalDoesNotFitTitle": "This goal no longer fits",
++  "goalDoesNotFitBody": "Left over ({unit}): {amount}. At {cap} per day it does not fit before the deadline. Today's list is filled up to your daily limit. Pick a fix below.",
++  "@goalDoesNotFitBody": {
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      },
++      "unit": {
++        "type": "String"
++      },
++      "cap": {
++        "type": "String"
++      }
++    }
++  },
++  "goalDoesNotFitBadge": "Does not fit",
++  "extendDeadlineTo": "Extend deadline to {date}",
++  "@extendDeadlineTo": {
++    "placeholders": {
++      "date": {
++        "type": "String"
++      }
++    }
++  },
++  "raiseLimitTo": "Raise daily limit to {amount}",
++  "@raiseLimitTo": {
++    "placeholders": {
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "goalFixApplied": "Plan updated"
+ }
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index 762d0e0..eba701d 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -1588,6 +1588,42 @@ abstract class AppLocalizations {
+   /// In en, this message translates to:
+   /// **'{goal}: about {minutes} min no longer fits before the deadline.'**
+   String scheduleConflictNoCompetitors(String goal, String minutes);
++
++  /// No description provided for @goalDoesNotFitTitle.
++  ///
++  /// In en, this message translates to:
++  /// **'This goal no longer fits'**
++  String get goalDoesNotFitTitle;
++
++  /// No description provided for @goalDoesNotFitBody.
++  ///
++  /// In en, this message translates to:
++  /// **'Left over ({unit}): {amount}. At {cap} per day it does not fit before the deadline. Today\'s list is filled up to your daily limit. Pick a fix below.'**
++  String goalDoesNotFitBody(String amount, String unit, String cap);
++
++  /// No description provided for @goalDoesNotFitBadge.
++  ///
++  /// In en, this message translates to:
++  /// **'Does not fit'**
++  String get goalDoesNotFitBadge;
++
++  /// No description provided for @extendDeadlineTo.
++  ///
++  /// In en, this message translates to:
++  /// **'Extend deadline to {date}'**
++  String extendDeadlineTo(String date);
++
++  /// No description provided for @raiseLimitTo.
++  ///
++  /// In en, this message translates to:
++  /// **'Raise daily limit to {amount}'**
++  String raiseLimitTo(String amount);
++
++  /// No description provided for @goalFixApplied.
++  ///
++  /// In en, this message translates to:
++  /// **'Plan updated'**
++  String get goalFixApplied;
+ }
+ 
+ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 38a6830..7736553 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -809,4 +809,28 @@ class AppLocalizationsAr extends AppLocalizations {
+   String scheduleConflictNoCompetitors(String goal, String minutes) {
+     return '$goal: حوالي $minutes دقيقة مش لاقية مكان قبل الموعد النهائي.';
+   }
++
++  @override
++  String get goalDoesNotFitTitle => 'الهدف ده مبقاش ممكن';
++
++  @override
++  String goalDoesNotFitBody(String amount, String unit, String cap) {
++    return 'الباقي برّه الخطة ($unit): $amount. بحد $cap في اليوم مش داخل قبل الموعد النهائي. قائمة النهارده اتملت لحد حدك اليومي. اختار حل من تحت.';
++  }
++
++  @override
++  String get goalDoesNotFitBadge => 'مش ممكن';
++
++  @override
++  String extendDeadlineTo(String date) {
++    return 'مدد الموعد لـ $date';
++  }
++
++  @override
++  String raiseLimitTo(String amount) {
++    return 'ارفع الحد اليومي لـ $amount';
++  }
++
++  @override
++  String get goalFixApplied => 'الخطة اتحدثت';
+ }
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index d898bcf..7ad7840 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -806,4 +806,28 @@ class AppLocalizationsEn extends AppLocalizations {
+   String scheduleConflictNoCompetitors(String goal, String minutes) {
+     return '$goal: about $minutes min no longer fits before the deadline.';
+   }
++
++  @override
++  String get goalDoesNotFitTitle => 'This goal no longer fits';
++
++  @override
++  String goalDoesNotFitBody(String amount, String unit, String cap) {
++    return 'Left over ($unit): $amount. At $cap per day it does not fit before the deadline. Today\'s list is filled up to your daily limit. Pick a fix below.';
++  }
++
++  @override
++  String get goalDoesNotFitBadge => 'Does not fit';
++
++  @override
++  String extendDeadlineTo(String date) {
++    return 'Extend deadline to $date';
++  }
++
++  @override
++  String raiseLimitTo(String amount) {
++    return 'Raise daily limit to $amount';
++  }
++
++  @override
++  String get goalFixApplied => 'Plan updated';
+ }
+diff --git a/test/logic_repairs_test.dart b/test/logic_repairs_test.dart
+index 83f37ba..349be59 100644
+--- a/test/logic_repairs_test.dart
++++ b/test/logic_repairs_test.dart
+@@ -118,7 +118,11 @@ void main() {
+       await ac.loadToday();
+       expect(ac.state.infeasibleGoalIds, contains('g'));
+       expect(ac.state.actions.any((a) => a.goalId == 'other'), isTrue);
+-      expect(ac.state.actions.any((a) => a.goalId == 'g'), isFalse);
++      // Changed with the shortfall fix: the goal is flagged with fixes and
++      // its days are filled up to the limit instead of being emptied.
++      expect(ac.state.shortfalls['g']!.unplacedAmount, greaterThan(0));
++      final shown = ac.state.actions.where((a) => a.goalId == 'g');
++      expect(shown.every((a) => a.plannedValue <= .1 + 1e-9), isTrue);
+     },
+   );
+   test('weekly occurrences obey selected weekdays', () {
+diff --git a/test/plan_shortfall_test.dart b/test/plan_shortfall_test.dart
+new file mode 100644
+index 0000000..67338db
+--- /dev/null
++++ b/test/plan_shortfall_test.dart
+@@ -0,0 +1,295 @@
++// Regression tests for goals that no longer fit their deadline and daily
++// limit (found from a real C# Course goal: 37 lessons left, limit 4, 9 days).
++import 'dart:io';
++
++import 'package:flutter/material.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_localizations/flutter_localizations.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:sqflite_common_ffi/sqflite_ffi.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
++import 'package:trajectory/l10n/app_localizations.dart';
++
++GoalPlanningInput input({
++  required int days,
++  required double target,
++  double current = 0,
++  double? cap,
++  List<int> weekdays = const [],
++}) {
++  final start = DateTime.utc(2026, 11, 28);
++  return GoalPlanningInput(
++    goalId: 'c',
++    startDate: start,
++    endDate: start.add(Duration(days: days - 1)),
++    targetAmount: target,
++    currentAmount: current,
++    availableWeekdays: weekdays,
++    dailyCap: cap,
++    unit: 'lessons',
++  );
++}
++
++void main() {
++  sqfliteFfiInit();
++  databaseFactory = databaseFactoryFfi;
++
++  group('PlanShortfallService', () {
++    final service = PlanShortfallService();
++
++    test('the reported goal: 37 left, 9 days, limit 4', () {
++      final partial = service.plan(
++        input(days: 9, target: 47, current: 10, cap: 4),
++      )!;
++      expect(partial.actions, hasLength(9));
++      expect(partial.actions.every((a) => a.plannedValue == 4), isTrue);
++      expect(partial.shortfall.unplacedAmount, 1);
++      expect(partial.shortfall.suggestedDailyCap, 5);
++      expect(partial.shortfall.suggestedDeadline, DateTime.utc(2026, 12, 7));
++    });
++
++    test('returns null when the plan fits or has no limit', () {
++      expect(service.plan(input(days: 9, target: 36, cap: 4)), isNull);
++      expect(service.plan(input(days: 9, target: 37)), isNull);
++    });
++
++    test('suggested fixes really make the plan feasible', () {
++      final base = input(days: 9, target: 47, current: 10, cap: 4);
++      final partial = service.plan(base)!;
++      final planner = GoalPlanningService();
++      final raised = GoalPlanningInput(
++        goalId: 'c',
++        startDate: base.startDate,
++        endDate: base.endDate,
++        targetAmount: 47,
++        currentAmount: 10,
++        dailyCap: partial.shortfall.suggestedDailyCap,
++        unit: 'lessons',
++      );
++      expect(() => planner.plan(raised), returnsNormally);
++      final extended = GoalPlanningInput(
++        goalId: 'c',
++        startDate: base.startDate,
++        endDate: partial.shortfall.suggestedDeadline!,
++        targetAmount: 47,
++        currentAmount: 10,
++        dailyCap: 4,
++        unit: 'lessons',
++      );
++      expect(() => planner.plan(extended), returnsNormally);
++      final oneDayEarlier = GoalPlanningInput(
++        goalId: 'c',
++        startDate: base.startDate,
++        endDate: partial.shortfall.suggestedDeadline!.subtract(
++          const Duration(days: 1),
++        ),
++        targetAmount: 47,
++        currentAmount: 10,
++        dailyCap: 4,
++        unit: 'lessons',
++      );
++      expect(() => planner.plan(oneDayEarlier), throwsStateError);
++    });
++
++    test('weekday limits only count eligible days', () {
++      final partial = service.plan(
++        input(days: 14, target: 30, cap: 4, weekdays: const [1, 3, 5]),
++      )!;
++      expect(
++        partial.actions.every(
++          (a) => const [1, 3, 5].contains(a.actionDate.weekday),
++        ),
++        isTrue,
++      );
++      expect(partial.shortfall.unplacedAmount, greaterThan(0));
++      final extra = partial.shortfall.suggestedDeadline!;
++      expect(const [1, 3, 5].contains(extra.weekday), isTrue);
++    });
++  });
++
++  group('cubit', () {
++    late GoalDatabase database;
++    late SqliteGoalRepository goalRepository;
++    late SqliteDailyActionRepository actionRepository;
++    late GoalCubit goalCubit;
++    late DailyActionCubit actionCubit;
++    late DateTime today;
++
++    setUp(() async {
++      SharedPreferences.setMockInitialValues({});
++      final file = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'traj-shortfall-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      database = GoalDatabase(databasePath: file.path);
++      goalRepository = SqliteGoalRepository(database: database);
++      actionRepository = SqliteDailyActionRepository(database: database);
++      goalCubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      actionCubit = DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      );
++      final now = DateTime.now();
++      today = DateTime.utc(now.year, now.month, now.day);
++    });
++
++    tearDown(() async {
++      await goalCubit.close();
++      await actionCubit.close();
++      await database.close();
++    });
++
++    /// Saves directly (addGoal refuses an infeasible plan), which is how a
++    /// goal that fitted yesterday looks after a missed day.
++    Future<void> saveTightGoal() async {
++      await goalRepository.saveGoal(
++        Goal(
++          id: 'c',
++          title: 'C# Course',
++          type: GoalType.quantitative,
++          startDate: today.subtract(const Duration(days: 10)),
++          deadline: today.add(const Duration(days: 8)),
++          targetValue: 47,
++          currentValue: 10,
++          unit: 'lessons',
++          dailyCap: 4,
++        ),
++      );
++    }
++
++    test('today is filled up to the limit, not emptied', () async {
++      await saveTightGoal();
++      await actionCubit.loadToday();
++      final shown = actionCubit.state.actions
++          .where((a) => a.actionDate == today && a.goalId == 'c')
++          .toList();
++      expect(shown.fold<double>(0, (s, a) => s + a.plannedValue), 4);
++      expect(actionCubit.state.shortfalls['c']!.unplacedAmount, 1);
++      expect(actionCubit.state.unfixableGoalIds, isEmpty);
++      final all = await actionRepository.getForGoal('c');
++      expect(
++        all.where((a) => a.status == DailyActionStatus.rescheduled),
++        isEmpty,
++      );
++    });
++
++    test('applying either suggestion clears the shortfall', () async {
++      await saveTightGoal();
++      await actionCubit.loadToday();
++      final shortfall = actionCubit.state.shortfalls['c']!;
++      var goal = (await goalRepository.getGoals()).single;
++      await goalCubit.loadGoals();
++      await goalCubit.updateGoal(
++        goal.copyWith(deadline: shortfall.suggestedDeadline),
++      );
++      goal = goalCubit.state.goals.single;
++      await actionCubit.recalculateGoal(goal);
++      expect(actionCubit.state.shortfalls, isEmpty);
++      expect(goalCubit.state.errorMessage, isNull);
++
++      // Back to the tight state (saved directly: edits to an infeasible
++      // plan are refused by updateGoal, as before).
++      await goalRepository.saveGoal(
++        goal.copyWith(
++          deadline: today.add(const Duration(days: 8)),
++          dailyCap: 4,
++        ),
++      );
++      await goalCubit.loadGoals();
++      await actionCubit.recalculateGoal(goalCubit.state.goals.single);
++      expect(actionCubit.state.shortfalls, isNotEmpty);
++      await goalCubit.updateGoal(
++        goalCubit.state.goals.single.copyWith(
++          dailyCap: shortfall.suggestedDailyCap,
++        ),
++      );
++      await actionCubit.recalculateGoal(goalCubit.state.goals.single);
++      expect(actionCubit.state.shortfalls, isEmpty);
++    });
++  });
++
++  group('stats', () {
++    test('a rescheduled row today or later is not a missed day', () {
++      final todayDate = DateTime.utc(2026, 11, 28);
++      DailyAction row(DateTime d, DailyActionStatus s) => DailyAction(
++        id: 'a-${d.day}-${s.name}',
++        goalId: 'c',
++        actionDate: d,
++        plannedValue: 1,
++        unit: 'x',
++        status: s,
++      );
++      final activity = bucketActivity(
++        [
++          row(todayDate, DailyActionStatus.rescheduled),
++          row(
++            todayDate.subtract(const Duration(days: 1)),
++            DailyActionStatus.missed,
++          ),
++        ],
++        todayDate,
++        3,
++      );
++      expect(activity.map((d) => d.hasMissed), [false, true, false]);
++    });
++  });
++
++  testWidgets('card shows the goal state and both fixes (AR and EN)', (
++    tester,
++  ) async {
++    final goal = Goal(
++      id: 'c',
++      title: 'C# Course',
++      type: GoalType.quantitative,
++      startDate: DateTime.utc(2026, 11, 18),
++      deadline: DateTime.utc(2026, 12, 6),
++      targetValue: 47,
++      unit: 'lessons',
++      dailyCap: 4,
++    );
++    final shortfall = PlanShortfall(
++      goalId: 'c',
++      unplacedAmount: 1,
++      dailyCap: 4,
++      suggestedDeadline: DateTime.utc(2026, 12, 7),
++      suggestedDailyCap: 5,
++    );
++    for (final locale in const [Locale('en'), Locale('ar')]) {
++      await tester.pumpWidget(
++        MaterialApp(
++          locale: locale,
++          supportedLocales: AppLocalizations.supportedLocales,
++          localizationsDelegates: const [
++            AppLocalizations.delegate,
++            GlobalMaterialLocalizations.delegate,
++            GlobalWidgetsLocalizations.delegate,
++            GlobalCupertinoLocalizations.delegate,
++          ],
++          home: Scaffold(
++            body: MultiBlocProvider(
++              providers: [
++                BlocProvider<GoalCubit>.value(value: GoalCubit()),
++                BlocProvider<DailyActionCubit>.value(value: DailyActionCubit()),
++              ],
++              child: GoalShortfallCard(goal: goal, shortfall: shortfall),
++            ),
++          ),
++        ),
++      );
++      await tester.pump();
++      expect(find.byType(OutlinedButton), findsNWidgets(2));
++      expect(tester.takeException(), isNull);
++    }
++  });
++}

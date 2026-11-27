@@ -11,6 +11,7 @@ class DailyActionState {
     this.endDate,
     this.hasOlderOverdue = false,
     this.infeasibleGoalIds = const {},
+    this.shortfalls = const {},
     this.scheduleConflicts = const [],
   });
 
@@ -23,6 +24,14 @@ class DailyActionState {
   /// Whether older overdue actions exist beyond the loaded window.
   final bool hasOlderOverdue;
   final Set<String> infeasibleGoalIds;
+
+  /// Goals whose remaining work does not fit their deadline and daily limit,
+  /// with the fixes that would make them fit.
+  final Map<String, PlanShortfall> shortfalls;
+
+  /// Infeasible goals with no offered fix (habits with no eligible day).
+  Set<String> get unfixableGoalIds =>
+      infeasibleGoalIds.difference(shortfalls.keys.toSet());
 
   /// Work the priority budget pass could not place before its deadline.
   final List<ScheduleConflict> scheduleConflicts;
@@ -40,6 +49,7 @@ class DailyActionState {
     DateTime? endDate,
     bool? hasOlderOverdue,
     Set<String>? infeasibleGoalIds,
+    Map<String, PlanShortfall>? shortfalls,
     List<ScheduleConflict>? scheduleConflicts,
     bool clearError = false,
   }) {
@@ -51,6 +61,7 @@ class DailyActionState {
       endDate: endDate ?? this.endDate,
       hasOlderOverdue: hasOlderOverdue ?? this.hasOlderOverdue,
       infeasibleGoalIds: infeasibleGoalIds ?? this.infeasibleGoalIds,
+      shortfalls: shortfalls ?? this.shortfalls,
       scheduleConflicts: scheduleConflicts ?? this.scheduleConflicts,
     );
   }

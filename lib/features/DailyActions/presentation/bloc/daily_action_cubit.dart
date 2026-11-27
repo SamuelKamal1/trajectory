@@ -21,6 +21,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   final DailyActionRepository _actionRepository;
   final GoalRepository _goalRepository;
   final GoalPlanningService _planningService;
+  final PlanShortfallService _shortfallService = PlanShortfallService();
 
   Future<void> loadToday() async {
     await _run(() async {
@@ -285,7 +286,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
           whereArgs: [goal.id, today.toIso8601String()],
         );
         try {
-          await _calculateGoal(goal, fromDate: tomorrow);
+          _setShortfall(
+            goal.id,
+            await _calculateGoal(goal, fromDate: tomorrow),
+          );
         } on StateError catch (error) {
           if (!error.toString().contains('planInfeasible')) rethrow;
           await db.update(
@@ -343,13 +347,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         )
         .map((g) => g.id)
         .toSet();
-    final actions = (await _actionRepository.getForDateRange(firstDate, today))
-        .where(
-          (a) =>
-              activeIds.contains(a.goalId) &&
-              !state.infeasibleGoalIds.contains(a.goalId),
-        )
-        .toList();
+    final actions = (await _actionRepository.getForDateRange(
+      firstDate,
+      today,
+    )).where((a) => activeIds.contains(a.goalId)).toList();
     // Skips stay reversible after leaving today's overdue window.
     for (final goal in goals.where((g) => activeIds.contains(g.id))) {
       for (final a in await _actionRepository.getForGoal(goal.id)) {
@@ -438,11 +439,12 @@ class DailyActionCubit extends Cubit<DailyActionState> {
 
   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
     try {
-      await _calculateGoal(goal, fromDate: fromDate);
-      final blocked = {...state.infeasibleGoalIds}..remove(goal.id);
-      emit(state.copyWith(infeasibleGoalIds: blocked));
+      final shortfall = await _calculateGoal(goal, fromDate: fromDate);
+      _setShortfall(goal.id, shortfall);
     } on StateError catch (error) {
       if (!error.toString().contains('planInfeasible')) rethrow;
+      // Only habits with an impossible weekday/period combination reach
+      // this fallback; quantitative goals get a partial plan instead.
       final repository = _actionRepository;
       if (repository is SqliteDailyActionRepository) {
         await (await repository.database).update(
@@ -461,14 +463,28 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     }
   }
 
-  Future<void> _calculateGoal(Goal goal, {DateTime? fromDate}) async {
+  /// Records or clears the "does not fit" state for one goal.
+  void _setShortfall(String goalId, PlanShortfall? shortfall) {
+    final ids = {...state.infeasibleGoalIds}..remove(goalId);
+    final shortfalls = {...state.shortfalls}..remove(goalId);
+    if (shortfall != null) {
+      ids.add(goalId);
+      shortfalls[goalId] = shortfall;
+    }
+    emit(state.copyWith(infeasibleGoalIds: ids, shortfalls: shortfalls));
+  }
+
+  /// Replans [goal] from [fromDate]. Returns the shortfall when the work does
+  /// not fit the deadline and daily limit; the plan is then filled up to the
+  /// limit and the rest is reported, never silently dropped.
+  Future<PlanShortfall?> _calculateGoal(Goal goal, {DateTime? fromDate}) async {
     if (goal.needsReview || goal.status != GoalStatus.active) {
       await _actionRepository.replaceFuture(
         goal.id,
         _calendarDate(DateTime.now()),
         const [],
       );
-      return;
+      return null;
     }
     if (goal.type == GoalType.recurring &&
         goal.endDate != null &&
@@ -481,7 +497,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         startDate = goalStart;
       }
       if (startDate.isAfter(_calendarDate(goal.endDate!))) {
-        return;
+        return null;
       }
       final plan = _planningService.planRecurring(
         goalId: goal.id,
@@ -493,7 +509,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         availableWeekdays: goal.availableWeekdays,
       );
       await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
-      return;
+      return null;
     }
 
     final endDate = goal.deadline ?? goal.endDate;
@@ -504,7 +520,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         target == null ||
         unit == null ||
         goal.currentValue >= target) {
-      return;
+      return null;
     }
     final today = _calendarDate(DateTime.now());
     var startDate = _calendarDate(fromDate ?? today);
@@ -513,7 +529,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       startDate = goalStart;
     }
     if (startDate.isAfter(_calendarDate(endDate))) {
-      return;
+      return null;
     }
     final existingActions = await _actionRepository.getForDateRange(
       startDate,
@@ -539,22 +555,31 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       }
       startDate = startDate.add(const Duration(days: 1));
       if (startDate.isAfter(_calendarDate(endDate))) {
-        return;
+        return null;
       }
     }
-    final plan = _planningService.plan(
-      GoalPlanningInput(
-        goalId: goal.id,
-        startDate: startDate,
-        endDate: endDate,
-        targetAmount: target,
-        currentAmount: goal.currentValue + outstandingToday,
-        availableWeekdays: goal.availableWeekdays,
-        dailyCap: goal.dailyCap,
-        unit: unit,
-      ),
+    final input = GoalPlanningInput(
+      goalId: goal.id,
+      startDate: startDate,
+      endDate: endDate,
+      targetAmount: target,
+      currentAmount: goal.currentValue + outstandingToday,
+      availableWeekdays: goal.availableWeekdays,
+      dailyCap: goal.dailyCap,
+      unit: unit,
     );
+    final partial = _shortfallService.plan(input);
+    if (partial != null) {
+      await _actionRepository.replaceFuture(
+        goal.id,
+        startDate,
+        partial.actions,
+      );
+      return partial.shortfall;
+    }
+    final plan = _planningService.plan(input);
     await _actionRepository.replaceFuture(goal.id, startDate, plan.actions);
+    return null;
   }
 
   Future<void> _reloadCurrentRange() async {
@@ -573,13 +598,10 @@ class DailyActionCubit extends Cubit<DailyActionState> {
         )
         .map((g) => g.id)
         .toSet();
-    final actions = (await _actionRepository.getForDateRange(start, end))
-        .where(
-          (a) =>
-              allowed.contains(a.goalId) &&
-              !state.infeasibleGoalIds.contains(a.goalId),
-        )
-        .toList();
+    final actions = (await _actionRepository.getForDateRange(
+      start,
+      end,
+    )).where((a) => allowed.contains(a.goalId)).toList();
     emit(
       state.copyWith(
         status: DailyActionStatusState.loaded,

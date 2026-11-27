@@ -4,6 +4,7 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/date_format.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
 
 class ActiveGoalsTile extends StatelessWidget {
   const ActiveGoalsTile({super.key, required this.goal});
@@ -54,6 +55,7 @@ class ActiveGoalsTile extends StatelessWidget {
                       ).copyWith(color: isCompleted ? primaryColor : null),
                     ),
                   ),
+                  if (!isCompleted) GoalShortfallBadge(goalId: currentGoal.id),
                 ],
               ),
               if (currentGoal.type == GoalType.recurring)

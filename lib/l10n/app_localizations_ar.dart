@@ -820,4 +820,28 @@ class AppLocalizationsAr extends AppLocalizations {
   String scheduleConflictNoCompetitors(String goal, String minutes) {
     return '$goal: حوالي $minutes دقيقة مش لاقية مكان قبل الموعد النهائي.';
   }
+
+  @override
+  String get goalDoesNotFitTitle => 'الهدف ده مبقاش ممكن';
+
+  @override
+  String goalDoesNotFitBody(String amount, String unit, String cap) {
+    return 'الباقي برّه الخطة ($unit): $amount. بحد $cap في اليوم مش داخل قبل الموعد النهائي. قائمة النهارده اتملت لحد حدك اليومي. اختار حل من تحت.';
+  }
+
+  @override
+  String get goalDoesNotFitBadge => 'مش ممكن';
+
+  @override
+  String extendDeadlineTo(String date) {
+    return 'مدد الموعد لـ $date';
+  }
+
+  @override
+  String raiseLimitTo(String amount) {
+    return 'ارفع الحد اليومي لـ $amount';
+  }
+
+  @override
+  String get goalFixApplied => 'الخطة اتحدثت';
 }
