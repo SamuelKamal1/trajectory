@@ -5,6 +5,19 @@
   "onboardingAchieveTitle": "Achieve Your Goals",
   "next": "Next",
   "back": "Back",
+  "behindScheduleTitle": "Behind schedule",
+  "behindScheduleLine": "{goal}: {amount} should have been done by today",
+  "@behindScheduleLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "behindScheduleFooter": "They are already spread over the remaining days, so finishing today's plan keeps you on track.",
   "welcome": "Welcome",
   "welcomeTagline": "Ready To Make Some Progress?",
   "todayPrefix": "Today, ",

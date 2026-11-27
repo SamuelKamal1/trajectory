@@ -131,6 +131,24 @@ abstract class AppLocalizations {
   /// **'Back'**
   String get back;
 
+  /// No description provided for @behindScheduleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Behind schedule'**
+  String get behindScheduleTitle;
+
+  /// No description provided for @behindScheduleLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{goal}: {amount} should have been done by today'**
+  String behindScheduleLine(String goal, String amount);
+
+  /// No description provided for @behindScheduleFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'They are already spread over the remaining days, so finishing today's plan keeps you on track.'**
+  String get behindScheduleFooter;
+
   /// No description provided for @welcome.
   ///
   /// In en, this message translates to:

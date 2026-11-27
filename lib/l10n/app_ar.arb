@@ -5,6 +5,19 @@
   "onboardingAchieveTitle": "حقّق أهدافك",
   "next": "التالي",
   "back": "رجوع",
+  "behindScheduleTitle": "متأخر عن الجدول",
+  "behindScheduleLine": "{goal}: كان المفروض يتخلص {amount} لحد النهاردة",
+  "@behindScheduleLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "behindScheduleFooter": "الخطة وزعتهم على الأيام اللي فاضلة، فخلّص خطة النهاردة وهتلحق.",
   "welcome": "مرحبًا",
   "welcomeTagline": "مستعد لتحقيق بعض التقدّم؟",
   "todayPrefix": "اليوم، ",

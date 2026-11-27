@@ -68,9 +68,20 @@ void main() {
       ),
     );
 
+    // The behind-schedule notice makes the body taller than the small
+    // test viewport, and the ListView builds children lazily, so scroll
+    // the goal header into view before asserting on it.
+    await tester.scrollUntilVisible(
+      find.text('Read today'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
     expect(find.text('Read today'), findsOneWidget);
     expect(find.text('0 of 1 complete'), findsOneWidget);
 
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(Checkbox));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));

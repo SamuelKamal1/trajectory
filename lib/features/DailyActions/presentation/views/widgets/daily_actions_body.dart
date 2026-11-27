@@ -12,6 +12,7 @@ import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_header.dart';
+import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
@@ -119,6 +120,9 @@ class DailyActionsBody extends StatelessWidget {
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         const WorkloadPanel(),
+                        BehindScheduleNotice(
+                          goals: context.watch<GoalCubit>().state.goals,
+                        ),
                         if (overdue.isNotEmpty) ...[
                           _SectionHeading(
                             title: context.l10n.overdue,

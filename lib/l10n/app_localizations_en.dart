@@ -27,6 +27,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get back => 'Back';
 
   @override
+  String get behindScheduleTitle => 'Behind schedule';
+
+  @override
+  String behindScheduleLine(String goal, String amount) {
+    return '$goal: $amount should have been done by today';
+  }
+
+  @override
+  String get behindScheduleFooter => 'They are already spread over the remaining days, so finishing today\'s plan keeps you on track.';
+
+  @override
   String get welcome => 'Welcome';
 
   @override

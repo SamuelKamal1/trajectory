@@ -106,10 +106,14 @@ void main() {
       final editButton = find.byIcon(Icons.edit_outlined);
       // ignore: avoid_print
       // debug print removed
+      // The behind-schedule notice above makes the body taller, so the
+      // button starts below the lazy ListView's built range; bring it
+      // on screen and let every expand/scroll animation finish before
+      // tapping.
       await tester.ensureVisible(editButton);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.ensureVisible(editButton);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(editButton, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 500));
       // ignore: avoid_print

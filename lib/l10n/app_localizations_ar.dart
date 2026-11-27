@@ -27,6 +27,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get back => 'رجوع';
 
   @override
+  String get behindScheduleTitle => 'متأخر عن الجدول';
+
+  @override
+  String behindScheduleLine(String goal, String amount) {
+    return '$goal: كان المفروض يتخلص $amount لحد النهاردة';
+  }
+
+  @override
+  String get behindScheduleFooter => 'الخطة وزعتهم على الأيام اللي فاضلة، فخلّص خطة النهاردة وهتلحق.';
+
+  @override
   String get welcome => 'مرحبًا';
 
   @override

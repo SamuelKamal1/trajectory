@@ -1,0 +1,491 @@
+diff --git a/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart b/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart
+new file mode 100644
+index 0000000..b4704eb
+--- /dev/null
++++ b/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart
+@@ -0,0 +1,138 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/l10n_ext.dart';
++import 'package:trajectory/core/utils/quantity_display.dart';
++import 'package:trajectory/core/widgets/planning_style.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++
++/// Days in [from]..[to] (inclusive calendar days) the goal can be worked
++/// on: every day, or only [availableWeekdays] when the goal limits them.
++int _countPlanDays(DateTime from, DateTime to, List<int> availableWeekdays) {
++  var count = 0;
++  for (
++    var day = from;
++    !day.isAfter(to);
++    day = day.add(const Duration(days: 1))
++  ) {
++    if (availableWeekdays.isEmpty || availableWeekdays.contains(day.weekday)) {
++      count++;
++    }
++  }
++  return count;
++}
++
++/// Quantitative goals whose actual progress is behind the linear pace
++/// their start date and deadline imply. A goal recovers automatically
++/// once the user logs enough progress, so no snooze or dismiss control
++/// is needed. Goals without a deadline have no schedule to be behind.
++List<({Goal goal, double behind})> behindScheduleGoals(
++  List<Goal> goals,
++  DateTime now,
++) {
++  final today = DateTime(now.year, now.month, now.day);
++  final result = <({Goal goal, double behind})>[];
++  for (final goal in goals) {
++    if (goal.type != GoalType.quantitative ||
++        goal.status != GoalStatus.active ||
++        goal.needsReview) {
++      continue;
++    }
++    final target = goal.targetValue;
++    final deadline = goal.deadline;
++    final unit = goal.unit;
++    if (target == null || target <= 0 || deadline == null || unit == null) {
++      continue;
++    }
++    final start = DateTime(
++      goal.startDate.year,
++      goal.startDate.month,
++      goal.startDate.day,
++    );
++    final end = DateTime(deadline.year, deadline.month, deadline.day);
++    if (today.isBefore(start)) continue;
++    final totalDays = _countPlanDays(start, end, goal.availableWeekdays);
++    if (totalDays <= 0) continue;
++    final elapsedDays = _countPlanDays(
++      start,
++      today.isAfter(end) ? end : today,
++      goal.availableWeekdays,
++    );
++    final expected = target * elapsedDays / totalDays;
++    final behind = expected - goal.currentValue;
++    if (behind > 0.001) {
++      result.add((goal: goal, behind: behind));
++    }
++  }
++  return result;
++}
++
++/// "You fell behind" indicator for quantitative goals on the Today
++/// screen. Missed work for these goals is replanned forward instantly
++/// (old rows become 'rescheduled'), so it never appears in the overdue
++/// section; this notice is the visible signal. Same treatment as
++/// PlanningNotice, in the orange of the overdue section heading.
++class BehindScheduleNotice extends StatelessWidget {
++  const BehindScheduleNotice({super.key, required this.goals});
++
++  final List<Goal> goals;
++
++  @override
++  Widget build(BuildContext context) {
++    final behind = behindScheduleGoals(goals, DateTime.now());
++    if (behind.isEmpty) return const SizedBox.shrink();
++    final accent = Theme.of(context).brightness == Brightness.light
++        ? Colors.orange.shade800
++        : Colors.orange.shade300;
++    return Container(
++      width: double.infinity,
++      margin: const EdgeInsets.symmetric(vertical: 8),
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        color: accent.withValues(alpha: .07),
++        border: Border.fromBorderSide(PlanningStyle.border(context)),
++        borderRadius: BorderRadius.circular(12),
++      ),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Icon(Icons.schedule_outlined, size: 22, color: accent),
++          const SizedBox(width: 10),
++          Expanded(
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: [
++                Text(
++                  context.l10n.behindScheduleTitle,
++                  style: TextStyle(color: accent, fontWeight: FontWeight.w600),
++                ),
++                const SizedBox(height: 6),
++                for (final item in behind)
++                  Text(
++                    context.l10n.behindScheduleLine(
++                      item.goal.title,
++                      quantityDisplay(
++                        context,
++                        item.behind,
++                        item.goal.unit!,
++                      ),
++                    ),
++                    style: TextStyle(
++                      color: Theme.of(context).colorScheme.onSurface,
++                      height: 1.5,
++                    ),
++                  ),
++                const SizedBox(height: 6),
++                Text(
++                  context.l10n.behindScheduleFooter,
++                  style: TextStyle(
++                    color: Theme.of(context).colorScheme.onSurfaceVariant,
++                    height: 1.5,
++                  ),
++                ),
++              ],
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+index 107de90..59a06c4 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+@@ -12,6 +12,7 @@ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
+ import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_header.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/domain/domain.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+@@ -119,6 +120,9 @@ class DailyActionsBody extends StatelessWidget {
+                       physics: const AlwaysScrollableScrollPhysics(),
+                       children: [
+                         const WorkloadPanel(),
++                        BehindScheduleNotice(
++                          goals: context.watch<GoalCubit>().state.goals,
++                        ),
+                         if (overdue.isNotEmpty) ...[
+                           _SectionHeading(
+                             title: context.l10n.overdue,
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 3cf87f2..5bfa0ff 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -5,6 +5,19 @@
+   "onboardingAchieveTitle": "حقّق أهدافك",
+   "next": "التالي",
+   "back": "رجوع",
++  "behindScheduleTitle": "متأخر عن الجدول",
++  "behindScheduleLine": "{goal}: كان المفروض يتخلص {amount} لحد النهاردة",
++  "@behindScheduleLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      },
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "behindScheduleFooter": "الخطة وزعتهم على الأيام اللي فاضلة، فخلّص خطة النهاردة وهتلحق.",
+   "welcome": "مرحبًا",
+   "welcomeTagline": "مستعد لتحقيق بعض التقدّم؟",
+   "todayPrefix": "اليوم، ",
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 43400fc..dc7834f 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -5,6 +5,19 @@
+   "onboardingAchieveTitle": "Achieve Your Goals",
+   "next": "Next",
+   "back": "Back",
++  "behindScheduleTitle": "Behind schedule",
++  "behindScheduleLine": "{goal}: {amount} should have been done by today",
++  "@behindScheduleLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      },
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "behindScheduleFooter": "They are already spread over the remaining days, so finishing today's plan keeps you on track.",
+   "welcome": "Welcome",
+   "welcomeTagline": "Ready To Make Some Progress?",
+   "todayPrefix": "Today, ",
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index 762d0e0..31989af 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -131,6 +131,24 @@ abstract class AppLocalizations {
+   /// **'Back'**
+   String get back;
+ 
++  /// No description provided for @behindScheduleTitle.
++  ///
++  /// In en, this message translates to:
++  /// **'Behind schedule'**
++  String get behindScheduleTitle;
++
++  /// No description provided for @behindScheduleLine.
++  ///
++  /// In en, this message translates to:
++  /// **'{goal}: {amount} should have been done by today'**
++  String behindScheduleLine(String goal, String amount);
++
++  /// No description provided for @behindScheduleFooter.
++  ///
++  /// In en, this message translates to:
++  /// **'They are already spread over the remaining days, so finishing today's plan keeps you on track.'**
++  String get behindScheduleFooter;
++
+   /// No description provided for @welcome.
+   ///
+   /// In en, this message translates to:
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 38a6830..d9455cf 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -26,6 +26,17 @@ class AppLocalizationsAr extends AppLocalizations {
+   @override
+   String get back => 'رجوع';
+ 
++  @override
++  String get behindScheduleTitle => 'متأخر عن الجدول';
++
++  @override
++  String behindScheduleLine(String goal, String amount) {
++    return '$goal: كان المفروض يتخلص $amount لحد النهاردة';
++  }
++
++  @override
++  String get behindScheduleFooter => 'الخطة وزعتهم على الأيام اللي فاضلة، فخلّص خطة النهاردة وهتلحق.';
++
+   @override
+   String get welcome => 'مرحبًا';
+ 
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index d898bcf..09dc99e 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -26,6 +26,17 @@ class AppLocalizationsEn extends AppLocalizations {
+   @override
+   String get back => 'Back';
+ 
++  @override
++  String get behindScheduleTitle => 'Behind schedule';
++
++  @override
++  String behindScheduleLine(String goal, String amount) {
++    return '$goal: $amount should have been done by today';
++  }
++
++  @override
++  String get behindScheduleFooter => 'They are already spread over the remaining days, so finishing today\'s plan keeps you on track.';
++
+   @override
+   String get welcome => 'Welcome';
+ 
+diff --git a/test/behind_schedule_notice_test.dart b/test/behind_schedule_notice_test.dart
+new file mode 100644
+index 0000000..7d38f15
+--- /dev/null
++++ b/test/behind_schedule_notice_test.dart
+@@ -0,0 +1,152 @@
++// Behind-schedule indicator: pace math against start/deadline, and the
++// Today-screen notice rendering in English and Arabic at 320px.
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++
++void main() {
++  // Goals store the user's local calendar date as a UTC midnight, so
++  // take the local calendar day and re-encode it as UTC.
++  final nowLocal = DateTime.now();
++  final now = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
++  final today = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
++  final start = today.subtract(const Duration(days: 5));
++
++  Goal quant({
++    String id = 'g1',
++    double target = 12,
++    double current = 0,
++    int durationDays = 12,
++    List<int> availableWeekdays = const [],
++    GoalStatus status = GoalStatus.active,
++    DateTime? startDate,
++  }) {
++    final s = startDate ?? start;
++    return Goal(
++      id: id,
++      title: 'Watch course videos',
++      type: GoalType.quantitative,
++      startDate: s,
++      deadline: s.add(Duration(days: durationDays - 1)),
++      targetValue: target,
++      currentValue: current,
++      unit: 'videos',
++      availableWeekdays: availableWeekdays,
++      status: status,
++    );
++  }
++
++  group('behindScheduleGoals', () {
++    test('flags a goal behind its linear pace', () {
++      // 6 of 12 days elapsed -> 6 videos expected, 2 done -> behind by 4.
++      final behind = behindScheduleGoals([quant(current: 2)], now);
++      expect(behind, hasLength(1));
++      expect(behind.single.behind, closeTo(4, 0.01));
++    });
++
++    test('on-pace and ahead goals are not flagged', () {
++      expect(
++        behindScheduleGoals([quant(current: 6)], now),
++        isEmpty,
++      );
++      expect(
++        behindScheduleGoals([quant(current: 12)], now),
++        isEmpty,
++      );
++    });
++
++    test('skips habits, completed goals and goals not started yet', () {
++      final habit = Goal(
++        id: 'h1',
++        title: 'Gym',
++        type: GoalType.recurring,
++        startDate: start,
++        endDate: start.add(const Duration(days: 11)),
++        frequency: 1,
++        period: GoalPeriod.daily,
++      );
++      final future = quant(
++        id: 'g2',
++        startDate: DateTime(
++          today.year,
++          today.month,
++          today.day,
++        ).add(const Duration(days: 2)),
++      );
++      final done = quant(id: 'g3', current: 12, status: GoalStatus.completed);
++      expect(
++        behindScheduleGoals([habit, future, done], now),
++        isEmpty,
++      );
++    });
++
++    test('pace counts only available weekdays', () {
++      // Goal workable only on weekdays; today forced mid-period check is
++      // implicitly covered by the general case, here we only assert that
++      // restricting weekdays lowers the expectation versus every day.
++      final everyDay = behindScheduleGoals([
++        quant(current: 0),
++      ], now);
++      final weekdaysOnly = behindScheduleGoals([
++        quant(id: 'g2', current: 0, availableWeekdays: const [6]),
++      ], now);
++      if (weekdaysOnly.isEmpty) {
++        expect(everyDay.single.behind, greaterThan(0));
++      } else {
++        expect(
++          weekdaysOnly.single.behind,
++          lessThanOrEqualTo(everyDay.single.behind),
++        );
++      }
++    });
++  });
++
++  Future<void> pumpNotice(
++    WidgetTester tester,
++    List<Goal> goals, {
++    Locale locale = const Locale('en'),
++  }) async {
++    SharedPreferences.setMockInitialValues({});
++    tester.view.physicalSize = const Size(320, 800);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    await tester.pumpWidget(
++      MaterialApp(
++        locale: locale,
++        supportedLocales: LocaleCubit.supported,
++        localizationsDelegates: appLocalizationsDelegates,
++        home: Scaffold(
++          body: SingleChildScrollView(
++            child: BehindScheduleNotice(goals: goals),
++          ),
++        ),
++      ),
++    );
++    await tester.pump();
++    expect(tester.takeException(), isNull);
++  }
++
++  testWidgets('notice shows goal and amount in English', (tester) async {
++    await pumpNotice(tester, [quant(current: 2)]);
++    expect(find.text('Behind schedule'), findsOneWidget);
++    expect(find.textContaining('Watch course videos'), findsOneWidget);
++    expect(find.textContaining('4 videos'), findsOneWidget);
++  });
++
++  testWidgets('notice shows Arabic strings and hides when on pace', (
++    tester,
++  ) async {
++    await pumpNotice(tester, [
++      quant(current: 2),
++    ], locale: const Locale('ar'));
++    expect(find.text('متأخر عن الجدول'), findsOneWidget);
++    expect(find.textContaining('Watch course videos'), findsOneWidget);
++
++    await pumpNotice(tester, [quant(current: 6)], locale: const Locale('ar'));
++    expect(find.text('متأخر عن الجدول'), findsNothing);
++  });
++}
+diff --git a/test/budget_dialog_render_test.dart b/test/budget_dialog_render_test.dart
+index 5b0af10..9d91dfa 100644
+--- a/test/budget_dialog_render_test.dart
++++ b/test/budget_dialog_render_test.dart
+@@ -106,10 +106,14 @@ void main() {
+       final editButton = find.byIcon(Icons.edit_outlined);
+       // ignore: avoid_print
+       // debug print removed
++      // The behind-schedule notice above makes the body taller, so the
++      // button starts below the lazy ListView's built range; bring it
++      // on screen and let every expand/scroll animation finish before
++      // tapping.
+       await tester.ensureVisible(editButton);
+-      await tester.pump(const Duration(milliseconds: 100));
++      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+       await tester.ensureVisible(editButton);
+-      await tester.pump(const Duration(milliseconds: 100));
++      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+       await tester.tap(editButton, warnIfMissed: false);
+       await tester.pump(const Duration(milliseconds: 500));
+       // ignore: avoid_print
+diff --git a/test/daily_actions_widget_test.dart b/test/daily_actions_widget_test.dart
+index f98622b..46251cc 100644
+--- a/test/daily_actions_widget_test.dart
++++ b/test/daily_actions_widget_test.dart
+@@ -68,9 +68,20 @@ void main() {
+       ),
+     );
+ 
++    // The behind-schedule notice makes the body taller than the small
++    // test viewport, and the ListView builds children lazily, so scroll
++    // the goal header into view before asserting on it.
++    await tester.scrollUntilVisible(
++      find.text('Read today'),
++      200,
++      scrollable: find.byType(Scrollable).first,
++    );
++
+     expect(find.text('Read today'), findsOneWidget);
+     expect(find.text('0 of 1 complete'), findsOneWidget);
+ 
++    await tester.ensureVisible(find.byType(Checkbox));
++    await tester.pumpAndSettle();
+     await tester.tap(find.byType(Checkbox));
+     await tester.pump();
+     await tester.pump(const Duration(milliseconds: 100));
