@@ -245,7 +245,13 @@ class _ActionSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
-    final todays = state.actions.where((a) => a.actionDate == today).toList();
+    final todays = state.actions
+        .where(
+          (a) =>
+              a.actionDate == today &&
+              a.status != DailyActionStatus.rescheduled,
+        )
+        .toList();
     final total = todays.length;
     final completed = todays
         .where((a) => a.status == DailyActionStatus.completed)

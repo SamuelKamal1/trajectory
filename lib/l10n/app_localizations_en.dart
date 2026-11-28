@@ -720,13 +720,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dailyTimeBudget => 'Daily available minutes';
 
   @override
-  String get minutesBudgetHelp => 'Positive whole minutes; blank clears';
+  String get minutesBudgetHelp => 'Whole minutes; blank or 0 clears the limit';
 
   @override
   String get workloadTitle => 'Today’s time and priorities';
 
   @override
-  String get knownTime => 'Estimated known time';
+  String get knownTime => 'Planned time today';
+
+  @override
+  String get movedToLaterTime => 'Moved to later';
 
   @override
   String get minutesLabel => 'minutes';
@@ -841,4 +844,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goalFixApplied => 'Plan updated';
+
+  @override
+  String movedOffTodayNote(String unit, String amount) {
+    return 'Moved off today ($unit): $amount. It was re-planned on the coming days.';
+  }
 }

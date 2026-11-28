@@ -1436,7 +1436,7 @@ abstract class AppLocalizations {
   /// No description provided for @minutesBudgetHelp.
   ///
   /// In en, this message translates to:
-  /// **'Positive whole minutes; blank clears'**
+  /// **'Whole minutes; blank or 0 clears the limit'**
   String get minutesBudgetHelp;
 
   /// No description provided for @workloadTitle.
@@ -1448,8 +1448,14 @@ abstract class AppLocalizations {
   /// No description provided for @knownTime.
   ///
   /// In en, this message translates to:
-  /// **'Estimated known time'**
+  /// **'Planned time today'**
   String get knownTime;
+
+  /// No description provided for @movedToLaterTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to later'**
+  String get movedToLaterTime;
 
   /// No description provided for @minutesLabel.
   ///
@@ -1642,6 +1648,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Plan updated'**
   String get goalFixApplied;
+
+  /// No description provided for @movedOffTodayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved off today ({unit}): {amount}. It was re-planned on the coming days.'**
+  String movedOffTodayNote(String unit, String amount);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

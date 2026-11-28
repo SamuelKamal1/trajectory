@@ -39,3 +39,28 @@ Workload workloadForDay(
   }
   return Workload(minutes, unknown);
 }
+
+/// Minutes of work that was postponed off [day] (rows marked rescheduled).
+/// Only goals with a known minutes-per-unit count; habits keep their days.
+double movedOffMinutesForDay(
+  List<Goal> goals,
+  List<DailyAction> actions,
+  DateTime day,
+) {
+  var minutes = 0.0;
+  for (final a in actions) {
+    if (a.actionDate.year != day.year ||
+        a.actionDate.month != day.month ||
+        a.actionDate.day != day.day ||
+        a.status != DailyActionStatus.rescheduled) {
+      continue;
+    }
+    final g = goals.where((g) => g.id == a.goalId).firstOrNull;
+    if (g == null || g.needsReview || g.type != GoalType.quantitative) {
+      continue;
+    }
+    final rate = g.minutesPerUnit;
+    if (rate != null) minutes += a.plannedValue * rate;
+  }
+  return minutes;
+}

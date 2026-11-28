@@ -360,9 +360,10 @@
   "manualPriority": "Manual priority number",
   "priorityHint": "Smaller number first; 0 is unset default",
   "dailyTimeBudget": "Daily available minutes",
-  "minutesBudgetHelp": "Positive whole minutes; blank clears",
+  "minutesBudgetHelp": "Whole minutes; blank or 0 clears the limit",
   "workloadTitle": "Today’s time and priorities",
-  "knownTime": "Estimated known time",
+  "knownTime": "Planned time today",
+  "movedToLaterTime": "Moved to later",
   "minutesLabel": "minutes",
   "budgetUnset": "No daily time budget set.",
   "budgetConflict": "Known work exceeds your budget. Review lower-priority goals and explicitly change their deadline, target or limits.",
@@ -478,5 +479,16 @@
       }
     }
   },
-  "goalFixApplied": "Plan updated"
+  "goalFixApplied": "Plan updated",
+  "movedOffTodayNote": "Moved off today ({unit}): {amount}. It was re-planned on the coming days.",
+  "@movedOffTodayNote": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

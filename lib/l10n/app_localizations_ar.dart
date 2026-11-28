@@ -723,13 +723,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get dailyTimeBudget => 'الدقائق المتاحة يوميًا';
 
   @override
-  String get minutesBudgetHelp => 'دقائق صحيحة موجبة، فارغ لإلغاء الحد';
+  String get minutesBudgetHelp => 'دقائق صحيحة، فارغ أو 0 لإلغاء الحد';
 
   @override
   String get workloadTitle => 'وقت اليوم والأولويات';
 
   @override
-  String get knownTime => 'الوقت المعروف المقدر';
+  String get knownTime => 'الوقت المخطط النهارده';
+
+  @override
+  String get movedToLaterTime => 'اتنقل لبعدين';
 
   @override
   String get minutesLabel => 'دقيقة';
@@ -844,4 +847,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get goalFixApplied => 'الخطة اتحدثت';
+
+  @override
+  String movedOffTodayNote(String unit, String amount) {
+    return 'اتنقل من النهارده ($unit): $amount. اتعاد تخطيطه على الأيام الجاية.';
+  }
 }

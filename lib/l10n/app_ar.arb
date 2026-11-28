@@ -346,9 +346,10 @@
   "manualPriority": "رقم الأولوية اليدوي",
   "priorityHint": "الأصغر أولًا؛ صفر هو الافتراضي",
   "dailyTimeBudget": "الدقائق المتاحة يوميًا",
-  "minutesBudgetHelp": "دقائق صحيحة موجبة، فارغ لإلغاء الحد",
+  "minutesBudgetHelp": "دقائق صحيحة، فارغ أو 0 لإلغاء الحد",
   "workloadTitle": "وقت اليوم والأولويات",
-  "knownTime": "الوقت المعروف المقدر",
+  "knownTime": "الوقت المخطط النهارده",
+  "movedToLaterTime": "اتنقل لبعدين",
   "minutesLabel": "دقيقة",
   "budgetUnset": "لم تحدد ميزانية وقت يومية.",
   "budgetConflict": "الشغل المعروف أكبر من وقتك المتاح. راجع الأقل أولوية وعدّل موعده أو هدفه أو حدوده بنفسك.",
@@ -464,5 +465,16 @@
       }
     }
   },
-  "goalFixApplied": "الخطة اتحدثت"
+  "goalFixApplied": "الخطة اتحدثت",
+  "movedOffTodayNote": "اتنقل من النهارده ({unit}): {amount}. اتعاد تخطيطه على الأيام الجاية.",
+  "@movedOffTodayNote": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

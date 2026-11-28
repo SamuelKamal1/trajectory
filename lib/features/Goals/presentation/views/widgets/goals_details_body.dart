@@ -250,7 +250,7 @@ class _TodayGoalActions extends StatelessWidget {
     if (goal.needsReview) {
       return _TodayActionMessage(text: context.l10n.progressNeedsReview);
     }
-    final todayActions = actions
+    final todayRows = actions
         .where(
           (action) =>
               action.goalId == goal.id &&
@@ -259,6 +259,30 @@ class _TodayGoalActions extends StatelessWidget {
               action.actionDate.day == today.day,
         )
         .toList();
+    // Rescheduled rows are history (same rule as Daily Actions): listing
+    // them would show work that can no longer be completed.
+    final todayActions = todayRows
+        .where((a) => a.status != DailyActionStatus.rescheduled)
+        .toList();
+    final movedAmount = goal.type == GoalType.quantitative
+        ? todayRows
+              .where((a) => a.status == DailyActionStatus.rescheduled)
+              .fold<double>(0, (sum, a) => sum + a.plannedValue)
+        : 0.0;
+    final movedNote = movedAmount > 0
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              context.l10n.movedOffTodayNote(
+                goal.unit ?? '',
+                movedAmount.toStringAsFixed(
+                  movedAmount == movedAmount.roundToDouble() ? 0 : 1,
+                ),
+              ),
+              style: Styles.textStyle12(context),
+            ),
+          )
+        : null;
 
     if (isLoading && todayActions.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -267,13 +291,19 @@ class _TodayGoalActions extends StatelessWidget {
       return _TodayActionMessage(text: errorMessage!);
     }
     if (todayActions.isEmpty) {
-      return _TodayActionMessage(text: context.l10n.noActionPlannedToday);
+      return Column(
+        children: [
+          if (movedNote != null) movedNote,
+          _TodayActionMessage(text: context.l10n.noActionPlannedToday),
+        ],
+      );
     }
 
     return Column(
-      children: todayActions
-          .map((action) => _TodayActionTile(action: action))
-          .toList(),
+      children: [
+        if (movedNote != null) movedNote,
+        ...todayActions.map((action) => _TodayActionTile(action: action)),
+      ],
     );
   }
 }

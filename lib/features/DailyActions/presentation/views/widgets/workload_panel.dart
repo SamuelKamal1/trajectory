@@ -70,7 +70,11 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
     );
     if (selected == null) return;
     final db = await GoalDatabase().database;
-    if (selected.isEmpty) {
+    // 0 means "no limit", the same as an empty field, never a 0-minute
+    // budget (that would push every lesson out of its day).
+    final minutes = int.tryParse(selected);
+    final noLimit = selected.isEmpty || minutes == 0;
+    if (noLimit) {
       await db.delete(
         'app_settings',
         where: 'key = ?',
@@ -82,7 +86,7 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
         ['daily_minutes', selected],
       );
     }
-    if (mounted) setState(() => budget = double.tryParse(selected));
+    if (mounted) setState(() => budget = noLimit ? null : minutes?.toDouble());
     if (!mounted) return;
     // The budget is a scheduling input: rebalance and refresh Today right
     // away, not only on the next manual refresh.
@@ -101,6 +105,7 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
         .join(
           Localizations.localeOf(context).languageCode == 'ar' ? '، ' : ', ',
         );
+    final movedMinutes = movedOffMinutesForDay(goals, actions, DateTime.now());
     final scheme = Theme.of(context).colorScheme;
     final accent = PlanningStyle.accent(context);
     final known =
@@ -199,6 +204,12 @@ class _WorkloadPanelState extends State<WorkloadPanel> {
         ),
         children: [
           metric(Icons.timelapse_rounded, context.l10n.knownTime, known),
+          if (movedMinutes > 0)
+            metric(
+              Icons.next_plan_outlined,
+              context.l10n.movedToLaterTime,
+              '${formatQuantity(movedMinutes)} ${context.l10n.minutesLabel}',
+            ),
           metric(
             Icons.event_available_outlined,
             context.l10n.dailyTimeBudget,
@@ -329,7 +340,7 @@ class _BudgetDialogState extends State<_BudgetDialog> {
           validator: (v) {
             if (v == null || v.trim().isEmpty) return null;
             final n = int.tryParse(v);
-            return n == null || n <= 0 ? context.l10n.wholeNumberError : null;
+            return n == null || n < 0 ? context.l10n.wholeNumberError : null;
           },
         ),
       ),
