@@ -535,12 +535,16 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       startDate,
       endDate,
     );
+    // A day the user already worked or deliberately moved work off ("move
+    // off today" leaves rescheduled rows) is decided: replanning must not
+    // rebuild it, or an undo/edit silently brings the moved lessons back.
     final hasCompletedStartDate = existingActions.any(
       (action) =>
           action.goalId == goal.id &&
           action.actionDate == startDate &&
           (action.status == DailyActionStatus.completed ||
-              action.status == DailyActionStatus.skipped),
+              action.status == DailyActionStatus.skipped ||
+              action.status == DailyActionStatus.rescheduled),
     );
     var outstandingToday = 0.0;
     if (hasCompletedStartDate) {

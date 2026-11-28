@@ -39,16 +39,30 @@ class GoalStatsService {
         ? (remaining > 0 ? remaining : 0).toDouble()
         : remaining / daysLeft;
 
+    // A day is completed only when something was done and nothing is left
+    // pending: no planned or missed action, and no past action that was
+    // replanned. Skipped rows and work moved off today do not block it. A day
+    // counts as missed only when it is not completed.
+    final byDay = <String, List<DailyAction>>{};
+    for (final action in actions) {
+      byDay
+          .putIfAbsent(action.actionDate.toIso8601String(), () => [])
+          .add(action);
+    }
     var completedDays = 0;
     var missedDays = 0;
-    final countedDays = <String>{};
-    for (final action in actions) {
-      final key = action.actionDate.toIso8601String();
-      if (action.status == DailyActionStatus.completed &&
-          countedDays.add('c$key')) {
+    for (final dayActions in byDay.values) {
+      final hasCompleted = dayActions.any(
+        (a) => a.status == DailyActionStatus.completed,
+      );
+      final hasUnfinished = dayActions.any(
+        (a) =>
+            a.status == DailyActionStatus.planned ||
+            _isMissed(a, todayDate),
+      );
+      if (hasCompleted && !hasUnfinished) {
         completedDays++;
-      }
-      if (_isMissed(action, todayDate) && countedDays.add('m$key')) {
+      } else if (dayActions.any((a) => _isMissed(a, todayDate))) {
         missedDays++;
       }
     }

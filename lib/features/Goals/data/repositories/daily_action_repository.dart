@@ -177,11 +177,19 @@ class SqliteDailyActionRepository implements DailyActionRepository {
           whereArgs: [goalId, _dateValue(_calendarDate(DateTime.now()))],
         );
       }
+      // Today's rescheduled rows are the "moved off today" decision. Keep
+      // them: deleting them lets the next replan rebuild the moved lessons.
       await transaction.delete(
         'daily_actions',
         where:
-            "goal_id = ? AND action_date >= ? AND status NOT IN (?, 'skipped')",
-        whereArgs: [goalId, _dateValue(normalizedDate), 'completed'],
+            "goal_id = ? AND action_date >= ? AND status NOT IN (?, 'skipped') "
+            "AND NOT (status = 'rescheduled' AND action_date = ?)",
+        whereArgs: [
+          goalId,
+          _dateValue(normalizedDate),
+          'completed',
+          _dateValue(_calendarDate(DateTime.now())),
+        ],
       );
       for (final action in actions) {
         if (action.actionDate.isBefore(normalizedDate)) {
@@ -310,10 +318,28 @@ class SqliteDailyActionRepository implements DailyActionRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
+      var credit = (rows.first['progress_credit'] as num?)?.toDouble() ?? 0;
+      if (credit == 0) {
+        // A manual progress edit zeroes every row's credit. Undoing a lesson
+        // that was completed must still take that lesson off the progress
+        // (never below zero).
+        final goalRows = await transaction.query(
+          'goals',
+          columns: ['current_value'],
+          where: 'id = ?',
+          whereArgs: [action.goalId],
+        );
+        final current = goalRows.isEmpty
+            ? 0.0
+            : (goalRows.single['current_value'] as num).toDouble();
+        credit = action.completedValue < current
+            ? action.completedValue
+            : current;
+      }
       await _adjustGoalProgress(
         transaction,
         goalId: action.goalId,
-        delta: -((rows.first['progress_credit'] as num?)?.toDouble() ?? 0),
+        delta: -credit,
       );
       await _reopenRecurringOnUndo(transaction, action.goalId);
     });

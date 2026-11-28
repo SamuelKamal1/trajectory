@@ -62,6 +62,57 @@ void main() {
     expect(stats.missedDays, 2);
   });
 
+  test('a day completes only when no planned or missed action is left', () {
+    GoalStats stats(List<DailyAction> actions) => service.compute(
+      targetAmount: 100,
+      currentAmount: 20,
+      startDate: DateTime.utc(2026, 6, 1),
+      endDate: DateTime.utc(2026, 6, 19),
+      actions: actions,
+      today: today,
+    );
+    final d1 = DateTime.utc(2026, 6, 1);
+    // One of two done, one still planned (today): not completed.
+    var s = stats([
+      action('a', today, DailyActionStatus.completed),
+      action('b', today, DailyActionStatus.planned),
+    ]);
+    expect(s.completedDays, 0);
+    expect(s.missedDays, 0);
+    // Past day, one done and one missed: not completed, counted as missed.
+    s = stats([
+      action('a', d1, DailyActionStatus.completed),
+      action('b', d1, DailyActionStatus.missed),
+    ]);
+    expect(s.completedDays, 0);
+    expect(s.missedDays, 1);
+    // Done plus skipped: completed.
+    s = stats([
+      action('a', d1, DailyActionStatus.completed),
+      action('b', d1, DailyActionStatus.skipped),
+    ]);
+    expect(s.completedDays, 1);
+    expect(s.missedDays, 0);
+    // Today: one done, the rest moved off today: completed.
+    s = stats([
+      action('a', today, DailyActionStatus.completed),
+      action('b', today, DailyActionStatus.rescheduled),
+    ]);
+    expect(s.completedDays, 1);
+    expect(s.missedDays, 0);
+    // Past day whose other work was replanned counts as unfinished (missed).
+    s = stats([
+      action('a', d1, DailyActionStatus.completed),
+      action('b', d1, DailyActionStatus.rescheduled),
+    ]);
+    expect(s.completedDays, 0);
+    expect(s.missedDays, 1);
+    // Only skipped: neither completed nor missed.
+    s = stats([action('a', d1, DailyActionStatus.skipped)]);
+    expect(s.completedDays, 0);
+    expect(s.missedDays, 0);
+  });
+
   test('forecast uses the average completion rate so far', () {
     // 20 done over Jun 1..10 (10 days) = 2/day; 80 remaining -> 40 days.
     final stats = service.compute(
