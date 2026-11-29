@@ -24,6 +24,7 @@ class Goal {
     this.availableWeekdays = const [],
     this.dailyCap,
     this.minutesPerUnit,
+    this.splitUnits = false,
     this.priority = 0,
     this.status = GoalStatus.active,
     DateTime? createdAt,
@@ -130,6 +131,10 @@ class Goal {
   final List<int> availableWeekdays;
   final double? dailyCap;
   final double? minutesPerUnit;
+
+  /// When true every unit of the target is its own action (pages, videos).
+  /// When false the day's share is a single block (km, minutes).
+  final bool splitUnits;
   final int priority;
   final GoalStatus status;
   final DateTime createdAt;
@@ -172,6 +177,7 @@ class Goal {
     bool clearDailyCap = false,
     double? minutesPerUnit,
     bool clearMinutesPerUnit = false,
+    bool? splitUnits,
     int? priority,
     GoalStatus? status,
     DateTime? createdAt,
@@ -199,6 +205,7 @@ class Goal {
       minutesPerUnit: clearMinutesPerUnit
           ? null
           : minutesPerUnit ?? this.minutesPerUnit,
+      splitUnits: splitUnits ?? this.splitUnits,
       priority: priority ?? this.priority,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -226,6 +233,7 @@ class Goal {
       'available_weekdays': jsonEncode(availableWeekdays),
       'daily_cap': dailyCap,
       'minutes_per_unit': minutesPerUnit,
+      'split_units': splitUnits ? 1 : 0,
       'priority': priority,
       'status': status.value,
       'created_at': createdAt.toIso8601String(),
@@ -255,6 +263,7 @@ class Goal {
               .cast<int>(),
       dailyCap: (map['daily_cap'] as num?)?.toDouble(),
       minutesPerUnit: (map['minutes_per_unit'] as num?)?.toDouble(),
+      splitUnits: map['split_units'] == 1 || map['split_units'] == true,
       priority: (map['priority'] as num?)?.toInt() ?? 0,
       status: GoalStatus.fromValue(map['status']! as String),
       createdAt: DateTime.parse(map['created_at']! as String),

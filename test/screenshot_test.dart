@@ -119,6 +119,7 @@ void main() {
       targetValue: 300,
       currentValue: 90,
       unit: 'pages',
+      splitUnits: true,
     );
     final running = Goal(
       id: 'goal-running',
@@ -344,6 +345,7 @@ void main() {
               deadline: day,
               targetValue: 10,
               unit: 'pages',
+              splitUnits: true,
             ),
           ),
         );
@@ -486,6 +488,10 @@ void main() {
       fields[0].controller!.text = 'Midnight Cairo';
       fields[3].controller!.text = '4';
       fields[4].controller!.text = 'pages';
+      final splitBox = find.byKey(const ValueKey('splitUnitsCheckbox'));
+      await tester.ensureVisible(splitBox);
+      await tester.tap(splitBox);
+      await tester.pumpAndSettle();
       for (var i = 0; i < 2; i++) {
         final field = find.descendant(
           of: find.byType(GoalDateField).at(i),
@@ -516,6 +522,7 @@ void main() {
       expect(result, isNotNull);
       expect(result!.startDate, today);
       expect(result!.deadline, today);
+      expect(result!.splitUnits, true);
       final gc = GoalCubit(
         repository: goalRepository,
         actionRepository: actionRepository,
@@ -556,6 +563,7 @@ void main() {
           deadline: DateTime.utc(now.year, now.month, now.day),
           targetValue: 10,
           unit: 'pages',
+          splitUnits: true,
           dailyCap: 2,
         );
         await pumpScreen(
@@ -605,6 +613,7 @@ void main() {
             deadline: DateTime.utc(now.year, now.month, now.day),
             targetValue: 10,
             unit: 'pages',
+            splitUnits: true,
             dailyCap: 2,
           ),
         );
@@ -1056,6 +1065,7 @@ void main() {
         deadline: DateTime.utc(now.year, now.month, now.day),
         targetValue: 10,
         unit: 'pages',
+        splitUnits: true,
         dailyCap: 2,
       ),
     );

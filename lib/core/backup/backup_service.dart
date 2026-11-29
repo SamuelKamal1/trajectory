@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'backup_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:trajectory/features/Goals/data/database/goal_database.dart'
+    show legacySplitsUnit;
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
@@ -114,7 +116,14 @@ class BackupService {
     final actions = <DailyAction>[];
     try {
       for (final item in goalsJson) {
-        goals.add(Goal.fromMap(Map<String, Object?>.from(item as Map)));
+        final map = Map<String, Object?>.from(item as Map);
+        // Backups made before the per-goal choice have no flag: keep the
+        // behavior the old unit list gave those goals.
+        if (!map.containsKey('split_units')) {
+          final unit = map['unit'];
+          map['split_units'] = unit is String && legacySplitsUnit(unit) ? 1 : 0;
+        }
+        goals.add(Goal.fromMap(map));
       }
       for (final item in actionsJson) {
         actions.add(

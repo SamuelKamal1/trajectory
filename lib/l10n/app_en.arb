@@ -225,6 +225,7 @@
   },
   "enterTargetValue": "Enter target value",
   "hintUnit": "Lessons, pages, books...",
+  "splitUnitsLabel": "Each unit separately",
   "enterCurrentValue": "Enter current value",
   "mustBePositive": "{label} must be greater than zero",
   "@mustBePositive": {

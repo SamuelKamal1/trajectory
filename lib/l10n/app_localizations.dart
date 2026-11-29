@@ -1019,6 +1019,12 @@ abstract class AppLocalizations {
   /// **'Lessons, pages, books...'**
   String get hintUnit;
 
+  /// No description provided for @splitUnitsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Each unit separately'**
+  String get splitUnitsLabel;
+
   /// No description provided for @enterCurrentValue.
   ///
   /// In en, this message translates to:

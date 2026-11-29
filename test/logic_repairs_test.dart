@@ -38,6 +38,7 @@ void main() {
     targetValue: target,
     currentValue: current,
     unit: 'pages',
+    splitUnits: true,
   );
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -546,7 +547,8 @@ void main() {
         ..remove('available_weekdays')
         ..remove('daily_cap')
         ..remove('minutes_per_unit')
-        ..remove('priority');
+        ..remove('priority')
+        ..remove('split_units');
       await old.insert('goals', gm);
       final a = DailyAction(
         id: 'g-day',

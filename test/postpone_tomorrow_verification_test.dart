@@ -45,6 +45,7 @@ void main() {
         targetValue: target,
         currentValue: 0,
         unit: 'pages',
+        splitUnits: true,
         minutesPerUnit: 30,
         priority: priority,
       );

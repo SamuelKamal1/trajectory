@@ -5,10 +5,19 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// The unit names that were split into single actions before the per-goal
+/// choice existed. Used only to migrate old data and old backups once.
+bool legacySplitsUnit(String unit) => const {
+  'page', 'pages', 'صفحة', 'صفحات', 'سؤال', 'أسئلة', 'اسئلة', 'question',
+  'questions', 'درس', 'دروس', 'lesson', 'lessons', 'تمرين', 'تمارين',
+  'exercise', 'exercises', 'فصل', 'فصول', 'chapter', 'chapters', 'كلمة',
+  'كلمات', 'word', 'words',
+}.contains(unit.trim().toLowerCase());
+
 class GoalDatabase {
   GoalDatabase({String? databasePath}) : _databasePath = databasePath;
 
-  static const int version = 7;
+  static const int version = 8;
   final String? _databasePath;
   Database? _database;
 
@@ -47,6 +56,25 @@ class GoalDatabase {
             await database.execute(
               'ALTER TABLE goals ADD COLUMN priority INTEGER NOT NULL DEFAULT 0',
             );
+          }
+          if (oldVersion < 8) {
+            await database.execute(
+              'ALTER TABLE goals ADD COLUMN split_units INTEGER NOT NULL DEFAULT 0',
+            );
+            // One-time: goals keep the behavior the old unit list gave them.
+            final rows = await database.rawQuery(
+              'SELECT id, unit FROM goals WHERE unit IS NOT NULL',
+            );
+            for (final row in rows) {
+              if (legacySplitsUnit(row['unit'] as String)) {
+                await database.update(
+                  'goals',
+                  {'split_units': 1},
+                  where: 'id = ?',
+                  whereArgs: [row['id']],
+                );
+              }
+            }
           }
           if (oldVersion < 2) {
             await _createDailyActionsTable(database);
@@ -175,6 +203,7 @@ class GoalDatabase {
         daily_cap REAL,
         minutes_per_unit REAL,
         priority INTEGER NOT NULL DEFAULT 0,
+        split_units INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

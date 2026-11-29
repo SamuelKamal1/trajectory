@@ -36,6 +36,7 @@ void main() {
     targetValue: target,
     currentValue: current,
     unit: 'pages',
+    splitUnits: true,
   );
 
   setUp(() {

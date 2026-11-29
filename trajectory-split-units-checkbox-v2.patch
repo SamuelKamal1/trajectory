@@ -1,0 +1,1227 @@
+diff --git a/lib/core/backup/backup_service.dart b/lib/core/backup/backup_service.dart
+index ba8b8c4..6bc0a51 100644
+--- a/lib/core/backup/backup_service.dart
++++ b/lib/core/backup/backup_service.dart
+@@ -2,6 +2,8 @@ import 'dart:convert';
+ import 'backup_preferences.dart';
+ import 'package:sqflite/sqflite.dart';
+ 
++import 'package:trajectory/features/Goals/data/database/goal_database.dart'
++    show legacySplitsUnit;
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
+ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+@@ -114,7 +116,14 @@ class BackupService {
+     final actions = <DailyAction>[];
+     try {
+       for (final item in goalsJson) {
+-        goals.add(Goal.fromMap(Map<String, Object?>.from(item as Map)));
++        final map = Map<String, Object?>.from(item as Map);
++        // Backups made before the per-goal choice have no flag: keep the
++        // behavior the old unit list gave those goals.
++        if (!map.containsKey('split_units')) {
++          final unit = map['unit'];
++          map['split_units'] = unit is String && legacySplitsUnit(unit) ? 1 : 0;
++        }
++        goals.add(Goal.fromMap(map));
+       }
+       for (final item in actionsJson) {
+         actions.add(
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+index 2a84b53..011936a 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+@@ -761,6 +761,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+           unit: goal.unit ?? '',
+           priority: goal.priority,
+           minutesPerUnit: goal.minutesPerUnit,
++          splitUnits: goal.splitUnits,
+           dailyCap: goal.dailyCap,
+           availableWeekdays: goal.availableWeekdays,
+           initialPlacedCents: placed,
+diff --git a/lib/features/Goals/data/database/goal_database.dart b/lib/features/Goals/data/database/goal_database.dart
+index 1e35533..666d4f7 100644
+--- a/lib/features/Goals/data/database/goal_database.dart
++++ b/lib/features/Goals/data/database/goal_database.dart
+@@ -5,10 +5,19 @@ import 'package:path/path.dart' as path;
+ import 'package:sqflite/sqflite.dart';
+ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+ 
++/// The unit names that were split into single actions before the per-goal
++/// choice existed. Used only to migrate old data and old backups once.
++bool legacySplitsUnit(String unit) => const {
++  'page', 'pages', 'صفحة', 'صفحات', 'سؤال', 'أسئلة', 'اسئلة', 'question',
++  'questions', 'درس', 'دروس', 'lesson', 'lessons', 'تمرين', 'تمارين',
++  'exercise', 'exercises', 'فصل', 'فصول', 'chapter', 'chapters', 'كلمة',
++  'كلمات', 'word', 'words',
++}.contains(unit.trim().toLowerCase());
++
+ class GoalDatabase {
+   GoalDatabase({String? databasePath}) : _databasePath = databasePath;
+ 
+-  static const int version = 7;
++  static const int version = 8;
+   final String? _databasePath;
+   Database? _database;
+ 
+@@ -48,6 +57,25 @@ class GoalDatabase {
+               'ALTER TABLE goals ADD COLUMN priority INTEGER NOT NULL DEFAULT 0',
+             );
+           }
++          if (oldVersion < 8) {
++            await database.execute(
++              'ALTER TABLE goals ADD COLUMN split_units INTEGER NOT NULL DEFAULT 0',
++            );
++            // One-time: goals keep the behavior the old unit list gave them.
++            final rows = await database.rawQuery(
++              'SELECT id, unit FROM goals WHERE unit IS NOT NULL',
++            );
++            for (final row in rows) {
++              if (legacySplitsUnit(row['unit'] as String)) {
++                await database.update(
++                  'goals',
++                  {'split_units': 1},
++                  where: 'id = ?',
++                  whereArgs: [row['id']],
++                );
++              }
++            }
++          }
+           if (oldVersion < 2) {
+             await _createDailyActionsTable(database);
+           }
+@@ -175,6 +203,7 @@ class GoalDatabase {
+         daily_cap REAL,
+         minutes_per_unit REAL,
+         priority INTEGER NOT NULL DEFAULT 0,
++        split_units INTEGER NOT NULL DEFAULT 0,
+         status TEXT NOT NULL,
+         created_at TEXT NOT NULL,
+         updated_at TEXT NOT NULL
+diff --git a/lib/features/Goals/data/models/goal.dart b/lib/features/Goals/data/models/goal.dart
+index c0614fa..2575db1 100644
+--- a/lib/features/Goals/data/models/goal.dart
++++ b/lib/features/Goals/data/models/goal.dart
+@@ -24,6 +24,7 @@ class Goal {
+     this.availableWeekdays = const [],
+     this.dailyCap,
+     this.minutesPerUnit,
++    this.splitUnits = false,
+     this.priority = 0,
+     this.status = GoalStatus.active,
+     DateTime? createdAt,
+@@ -130,6 +131,10 @@ class Goal {
+   final List<int> availableWeekdays;
+   final double? dailyCap;
+   final double? minutesPerUnit;
++
++  /// When true every unit of the target is its own action (pages, videos).
++  /// When false the day's share is a single block (km, minutes).
++  final bool splitUnits;
+   final int priority;
+   final GoalStatus status;
+   final DateTime createdAt;
+@@ -172,6 +177,7 @@ class Goal {
+     bool clearDailyCap = false,
+     double? minutesPerUnit,
+     bool clearMinutesPerUnit = false,
++    bool? splitUnits,
+     int? priority,
+     GoalStatus? status,
+     DateTime? createdAt,
+@@ -199,6 +205,7 @@ class Goal {
+       minutesPerUnit: clearMinutesPerUnit
+           ? null
+           : minutesPerUnit ?? this.minutesPerUnit,
++      splitUnits: splitUnits ?? this.splitUnits,
+       priority: priority ?? this.priority,
+       status: status ?? this.status,
+       createdAt: createdAt ?? this.createdAt,
+@@ -226,6 +233,7 @@ class Goal {
+       'available_weekdays': jsonEncode(availableWeekdays),
+       'daily_cap': dailyCap,
+       'minutes_per_unit': minutesPerUnit,
++      'split_units': splitUnits ? 1 : 0,
+       'priority': priority,
+       'status': status.value,
+       'created_at': createdAt.toIso8601String(),
+@@ -255,6 +263,7 @@ class Goal {
+               .cast<int>(),
+       dailyCap: (map['daily_cap'] as num?)?.toDouble(),
+       minutesPerUnit: (map['minutes_per_unit'] as num?)?.toDouble(),
++      splitUnits: map['split_units'] == 1 || map['split_units'] == true,
+       priority: (map['priority'] as num?)?.toInt() ?? 0,
+       status: GoalStatus.fromValue(map['status']! as String),
+       createdAt: DateTime.parse(map['created_at']! as String),
+diff --git a/lib/features/Goals/domain/services/priority_scheduling_service.dart b/lib/features/Goals/domain/services/priority_scheduling_service.dart
+index 55c12e4..c2a7783 100644
+--- a/lib/features/Goals/domain/services/priority_scheduling_service.dart
++++ b/lib/features/Goals/domain/services/priority_scheduling_service.dart
+@@ -1,5 +1,4 @@
+ import '../models/daily_action.dart';
+-import 'unit_action_splitter.dart';
+ 
+ /// One quantitative goal taking part in budget-aware scheduling.
+ class SchedulableGoal {
+@@ -12,6 +11,7 @@ class SchedulableGoal {
+     required this.unit,
+     this.priority = 0,
+     this.minutesPerUnit,
++    this.splitUnits = false,
+     this.dailyCap,
+     this.availableWeekdays = const [],
+     this.initialPlacedCents,
+@@ -37,6 +37,9 @@ class SchedulableGoal {
+   /// Known time cost per unit; null means the goal does not spend budget.
+   final double? minutesPerUnit;
+ 
++  /// Each unit is its own action, so day shares are whole units.
++  final bool splitUnits;
++
+   /// Per-day unit cap; null means uncapped.
+   final double? dailyCap;
+   final List<int> availableWeekdays;
+@@ -56,7 +59,7 @@ class SchedulableGoal {
+ 
+   /// Countable units (pages, lessons, ...) move only as whole units, the
+   /// same granularity [GoalPlanningService] plans them in.
+-  bool get isCountable => isCountableUnit(unit);
++  bool get isCountable => splitUnits;
+ }
+ 
+ /// A goal whose remaining work cannot fit before its deadline once the
+diff --git a/lib/features/Goals/domain/services/unit_action_splitter.dart b/lib/features/Goals/domain/services/unit_action_splitter.dart
+index edf8728..5e9e6c3 100644
+--- a/lib/features/Goals/domain/services/unit_action_splitter.dart
++++ b/lib/features/Goals/domain/services/unit_action_splitter.dart
+@@ -1,34 +1,5 @@
+ import 'package:sqflite/sqflite.dart';
+ 
+-/// Only explicitly recognized countable units. Distance/time/custom units stay intact.
+-bool isCountableUnit(String unit) => const {
+-  'page',
+-  'pages',
+-  'صفحة',
+-  'صفحات',
+-  'سؤال',
+-  'أسئلة',
+-  'اسئلة',
+-  'question',
+-  'questions',
+-  'درس',
+-  'دروس',
+-  'lesson',
+-  'lessons',
+-  'تمرين',
+-  'تمارين',
+-  'exercise',
+-  'exercises',
+-  'فصل',
+-  'فصول',
+-  'chapter',
+-  'chapters',
+-  'كلمة',
+-  'كلمات',
+-  'word',
+-  'words',
+-}.contains(unit.trim().toLowerCase());
+-
+ /// Inserts a regenerated plan row. Completed and skipped rows keep their
+ /// deterministic ids, so when one of them owns [row]'s id the regenerated
+ /// row takes a '/rN' suffix instead of being silently ignored. A live
+@@ -68,7 +39,7 @@ Future<bool> insertRegeneratedAction(
+ 
+ Future<void> splitPendingUnitActions(DatabaseExecutor db) async {
+   final rows = await db.rawQuery(
+-    "SELECT a.* FROM daily_actions a JOIN goals g ON g.id=a.goal_id WHERE g.type='quantity' AND a.status IN ('planned','missed') AND a.completed_value=0 AND a.planned_value>1 AND a.action_date>=?",
++    "SELECT a.* FROM daily_actions a JOIN goals g ON g.id=a.goal_id WHERE g.type='quantity' AND g.split_units=1 AND a.status IN ('planned','missed') AND a.completed_value=0 AND a.planned_value>1 AND a.action_date>=?",
+     [
+       DateTime.utc(
+         DateTime.now().year,
+@@ -78,7 +49,6 @@ Future<void> splitPendingUnitActions(DatabaseExecutor db) async {
+     ],
+   );
+   for (final row in rows) {
+-    if (!isCountableUnit(row['unit'] as String)) continue;
+     final cents = ((row['planned_value'] as num).toDouble() * 100).round();
+     // Keep the original id for the first unit: generating an old aggregate cannot duplicate it.
+     await db.update(
+diff --git a/lib/features/Goals/presentation/bloc/goal_form_cubit.dart b/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
+index 1a21da9..a18c99c 100644
+--- a/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
+@@ -16,6 +16,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
+            startDate: initialGoal?.startDate,
+            deadline: initialGoal?.deadline,
+            endDate: initialGoal?.endDate,
++           splitUnits: initialGoal?.splitUnits ?? false,
+          ),
+        ) {
+     final goal = initialGoal;
+@@ -65,6 +66,10 @@ class GoalFormCubit extends Cubit<GoalFormState> {
+     }
+   }
+ 
++  void setSplitUnits(bool value) {
++    if (state.splitUnits != value) emit(state.copyWith(splitUnits: value));
++  }
++
+   void setPeriod(GoalPeriod? period) {
+     emit(
+       period == null
+@@ -140,6 +145,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
+                   formatQuantity(initialGoal!.minutesPerUnit!)
+           ? initialGoal!.minutesPerUnit
+           : _optionalNumber(minutesPerUnitController),
++      splitUnits: state.type == GoalType.quantitative && state.splitUnits,
+       priority: _optionalInteger(priorityController) ?? 0,
+       dailyCap: _dailyCapValue(),
+       status: initialGoal?.status ?? GoalStatus.active,
+diff --git a/lib/features/Goals/presentation/bloc/goal_form_state.dart b/lib/features/Goals/presentation/bloc/goal_form_state.dart
+index a22ebb2..4132831 100644
+--- a/lib/features/Goals/presentation/bloc/goal_form_state.dart
++++ b/lib/features/Goals/presentation/bloc/goal_form_state.dart
+@@ -7,6 +7,7 @@ class GoalFormState {
+     this.startDate,
+     this.deadline,
+     this.endDate,
++    this.splitUnits = false,
+   });
+ 
+   final GoalType type;
+@@ -14,6 +15,7 @@ class GoalFormState {
+   final DateTime? startDate;
+   final DateTime? deadline;
+   final DateTime? endDate;
++  final bool splitUnits;
+ 
+   GoalFormState copyWith({
+     GoalType? type,
+@@ -21,6 +23,7 @@ class GoalFormState {
+     DateTime? startDate,
+     DateTime? deadline,
+     DateTime? endDate,
++    bool? splitUnits,
+     bool clearPeriod = false,
+     bool clearDeadline = false,
+     bool clearEndDate = false,
+@@ -31,6 +34,7 @@ class GoalFormState {
+       startDate: startDate ?? this.startDate,
+       deadline: clearDeadline ? null : deadline ?? this.deadline,
+       endDate: clearEndDate ? null : endDate ?? this.endDate,
++      splitUnits: splitUnits ?? this.splitUnits,
+     );
+   }
+ }
+diff --git a/lib/features/Goals/presentation/views/widgets/add_goal_text_field.dart b/lib/features/Goals/presentation/views/widgets/add_goal_text_field.dart
+index a832ddc..b1ab1e5 100644
+--- a/lib/features/Goals/presentation/views/widgets/add_goal_text_field.dart
++++ b/lib/features/Goals/presentation/views/widgets/add_goal_text_field.dart
+@@ -19,9 +19,11 @@ class AddGoalTextField extends StatelessWidget {
+     this.controller,
+     this.validator,
+     this.readable = false,
++    this.bottomPadding = 20,
+   });
+ 
+   final bool readable;
++  final double bottomPadding;
+   final String label;
+   final String hintText;
+   final bool isRequired;
+@@ -33,7 +35,7 @@ class AddGoalTextField extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) {
+     return Padding(
+-      padding: const EdgeInsets.only(bottom: 20),
++      padding: EdgeInsets.only(bottom: bottomPadding),
+       child: controller == null
+           ? TextFormField(
+               initialValue: initialValue,
+diff --git a/lib/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart b/lib/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart
+index ff9eadb..4e1a55e 100644
+--- a/lib/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart
++++ b/lib/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart
+@@ -4,6 +4,9 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:trajectory/core/utils/styles.dart';
+ 
+ class QuantitativeGoalFields extends StatelessWidget {
+   const QuantitativeGoalFields({super.key, required this.viewModel});
+@@ -28,6 +31,38 @@ class QuantitativeGoalFields extends StatelessWidget {
+           hintText: context.l10n.hintUnit,
+           isRequired: true,
+           controller: viewModel.unitController,
++          bottomPadding: 4,
++        ),
++        BlocBuilder<GoalFormCubit, GoalFormState>(
++          bloc: viewModel,
++          buildWhen: (a, b) => a.splitUnits != b.splitUnits,
++          builder: (context, state) => Padding(
++            padding: const EdgeInsets.only(bottom: 16),
++            child: InkWell(
++              borderRadius: BorderRadius.circular(8),
++              onTap: () => viewModel.setSplitUnits(!state.splitUnits),
++              child: Row(
++                children: [
++                  Checkbox(
++                    key: const ValueKey('splitUnitsCheckbox'),
++                    value: state.splitUnits,
++                    visualDensity: VisualDensity.compact,
++                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
++                    onChanged: (v) => viewModel.setSplitUnits(v ?? false),
++                  ),
++                  const SizedBox(width: 4),
++                  Expanded(
++                    child: Text(
++                      context.l10n.splitUnitsLabel,
++                      style: Styles.textStyle14(
++                        context,
++                      ).copyWith(fontWeight: FontWeight.w400),
++                    ),
++                  ),
++                ],
++              ),
++            ),
++          ),
+         ),
+         AddGoalTextField(
+           label: context.l10n.currentValue,
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 1b374ee..3daca0c 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -225,6 +225,7 @@
+   },
+   "enterTargetValue": "أدخل القيمة المستهدفة",
+   "hintUnit": "دروس، صفحات، كتب...",
++  "splitUnitsLabel": "كل وحدة لوحدها",
+   "enterCurrentValue": "أدخل القيمة الحالية",
+   "mustBePositive": "يجب أن تكون {label} أكبر من صفر",
+   "@mustBePositive": {
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 6b50ab1..2ca323b 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -225,6 +225,7 @@
+   },
+   "enterTargetValue": "Enter target value",
+   "hintUnit": "Lessons, pages, books...",
++  "splitUnitsLabel": "Each unit separately",
+   "enterCurrentValue": "Enter current value",
+   "mustBePositive": "{label} must be greater than zero",
+   "@mustBePositive": {
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index a683cf2..8fa5629 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -1019,6 +1019,12 @@ abstract class AppLocalizations {
+   /// **'Lessons, pages, books...'**
+   String get hintUnit;
+ 
++  /// No description provided for @splitUnitsLabel.
++  ///
++  /// In en, this message translates to:
++  /// **'Each unit separately'**
++  String get splitUnitsLabel;
++
+   /// No description provided for @enterCurrentValue.
+   ///
+   /// In en, this message translates to:
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 13ce9a2..5bd2144 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -497,6 +497,9 @@ class AppLocalizationsAr extends AppLocalizations {
+   @override
+   String get hintUnit => 'دروس، صفحات، كتب...';
+ 
++  @override
++  String get splitUnitsLabel => 'كل وحدة لوحدها';
++
+   @override
+   String get enterCurrentValue => 'أدخل القيمة الحالية';
+ 
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index f1939f3..eafa643 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -494,6 +494,9 @@ class AppLocalizationsEn extends AppLocalizations {
+   @override
+   String get hintUnit => 'Lessons, pages, books...';
+ 
++  @override
++  String get splitUnitsLabel => 'Each unit separately';
++
+   @override
+   String get enterCurrentValue => 'Enter current value';
+ 
+diff --git a/test/daily_action_cubit_test.dart b/test/daily_action_cubit_test.dart
+index c2027c9..2afe3ea 100644
+--- a/test/daily_action_cubit_test.dart
++++ b/test/daily_action_cubit_test.dart
+@@ -54,6 +54,7 @@ void main() {
+         deadline: today,
+         targetValue: 4,
+         unit: 'pages',
++        splitUnits: true,
+       ),
+     );
+ 
+@@ -75,6 +76,7 @@ void main() {
+         deadline: today,
+         targetValue: 4,
+         unit: 'pages',
++        splitUnits: true,
+       ),
+     );
+     await cubit.loadToday();
+@@ -110,6 +112,7 @@ void main() {
+         deadline: today,
+         targetValue: 4,
+         unit: 'pages',
++        splitUnits: true,
+       ),
+     );
+     await cubit.loadToday();
+@@ -130,6 +133,7 @@ void main() {
+       deadline: today.add(const Duration(days: 1)),
+       targetValue: 4,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     await goalRepository.saveGoal(goal);
+     await cubit.loadToday();
+@@ -180,6 +184,7 @@ void main() {
+       deadline: today.add(const Duration(days: 1)),
+       targetValue: 4,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     await goalRepository.saveGoal(goal);
+     await cubit.loadToday();
+diff --git a/test/goal_cubit_acceptance_test.dart b/test/goal_cubit_acceptance_test.dart
+index ee34a9a..75e0599 100644
+--- a/test/goal_cubit_acceptance_test.dart
++++ b/test/goal_cubit_acceptance_test.dart
+@@ -51,6 +51,7 @@ void main() {
+           deadline: start.add(const Duration(days: 2)),
+           targetValue: 9,
+           unit: 'pages',
++          splitUnits: true,
+         ),
+       );
+ 
+@@ -78,6 +79,7 @@ void main() {
+         targetValue: 5,
+         currentValue: 6,
+         unit: 'pages',
++        splitUnits: true,
+       ),
+       throwsArgumentError,
+     );
+@@ -94,6 +96,7 @@ void main() {
+           startDate: fixtureToday(),
+           targetValue: 5,
+           unit: 'pages',
++          splitUnits: true,
+         ),
+       );
+ 
+@@ -150,6 +153,7 @@ void main() {
+       deadline: start.add(const Duration(days: 2)),
+       targetValue: 9,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     await cubit.addGoal(goal);
+ 
+@@ -198,6 +202,7 @@ void main() {
+       deadline: DateTime.utc(2026, 11, 3),
+       targetValue: 9,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     final form = GoalFormCubit(initialGoal: original);
+     addTearDown(form.close);
+@@ -224,6 +229,7 @@ void main() {
+           deadline: start,
+           targetValue: 1,
+           unit: 'pages',
++          splitUnits: true,
+         ),
+       );
+       final rowId = (await actions.getForDate(start)).first.id;
+diff --git a/test/goal_edit_closed_today_test.dart b/test/goal_edit_closed_today_test.dart
+index af21860..f7ad32c 100644
+--- a/test/goal_edit_closed_today_test.dart
++++ b/test/goal_edit_closed_today_test.dart
+@@ -43,6 +43,7 @@ void main() {
+         deadline: tomorrow,
+         targetValue: 8,
+         unit: 'pages',
++        splitUnits: true,
+         dailyCap: 4,
+       ),
+     );
+diff --git a/test/logic_repairs_test.dart b/test/logic_repairs_test.dart
+index 349be59..cdc00a2 100644
+--- a/test/logic_repairs_test.dart
++++ b/test/logic_repairs_test.dart
+@@ -38,6 +38,7 @@ void main() {
+     targetValue: target,
+     currentValue: current,
+     unit: 'pages',
++    splitUnits: true,
+   );
+   setUp(() {
+     SharedPreferences.setMockInitialValues({});
+@@ -546,7 +547,8 @@ void main() {
+         ..remove('available_weekdays')
+         ..remove('daily_cap')
+         ..remove('minutes_per_unit')
+-        ..remove('priority');
++        ..remove('priority')
++        ..remove('split_units');
+       await old.insert('goals', gm);
+       final a = DailyAction(
+         id: 'g-day',
+diff --git a/test/moved_off_today_test.dart b/test/moved_off_today_test.dart
+index 32fff10..22fa242 100644
+--- a/test/moved_off_today_test.dart
++++ b/test/moved_off_today_test.dart
+@@ -68,6 +68,7 @@ void main() {
+           targetValue: 47,
+           currentValue: 10,
+           unit: 'lesson',
++          splitUnits: true,
+           dailyCap: 4,
+           minutesPerUnit: 30,
+         ),
+diff --git a/test/plan_shortfall_test.dart b/test/plan_shortfall_test.dart
+index 67338db..a9843e1 100644
+--- a/test/plan_shortfall_test.dart
++++ b/test/plan_shortfall_test.dart
+@@ -163,6 +163,7 @@ void main() {
+           targetValue: 47,
+           currentValue: 10,
+           unit: 'lessons',
++          splitUnits: true,
+           dailyCap: 4,
+         ),
+       );
+@@ -256,6 +257,7 @@ void main() {
+       deadline: DateTime.utc(2026, 12, 6),
+       targetValue: 47,
+       unit: 'lessons',
++      splitUnits: true,
+       dailyCap: 4,
+     );
+     final shortfall = PlanShortfall(
+diff --git a/test/planned_time_label_test.dart b/test/planned_time_label_test.dart
+index 1d2a914..960e10e 100644
+--- a/test/planned_time_label_test.dart
++++ b/test/planned_time_label_test.dart
+@@ -67,6 +67,7 @@ void main() {
+             targetValue: 47,
+             currentValue: 10,
+             unit: 'lesson',
++            splitUnits: true,
+             dailyCap: 4,
+             minutesPerUnit: 30,
+           ),
+diff --git a/test/postpone_tomorrow_verification_test.dart b/test/postpone_tomorrow_verification_test.dart
+index cfe772d..0930226 100644
+--- a/test/postpone_tomorrow_verification_test.dart
++++ b/test/postpone_tomorrow_verification_test.dart
+@@ -45,6 +45,7 @@ void main() {
+         targetValue: target,
+         currentValue: 0,
+         unit: 'pages',
++        splitUnits: true,
+         minutesPerUnit: 30,
+         priority: priority,
+       );
+diff --git a/test/screenshot_test.dart b/test/screenshot_test.dart
+index 591bf47..01ed16c 100644
+--- a/test/screenshot_test.dart
++++ b/test/screenshot_test.dart
+@@ -119,6 +119,7 @@ void main() {
+       targetValue: 300,
+       currentValue: 90,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     final running = Goal(
+       id: 'goal-running',
+@@ -344,6 +345,7 @@ void main() {
+               deadline: day,
+               targetValue: 10,
+               unit: 'pages',
++              splitUnits: true,
+             ),
+           ),
+         );
+@@ -486,6 +488,10 @@ void main() {
+       fields[0].controller!.text = 'Midnight Cairo';
+       fields[3].controller!.text = '4';
+       fields[4].controller!.text = 'pages';
++      final splitBox = find.byKey(const ValueKey('splitUnitsCheckbox'));
++      await tester.ensureVisible(splitBox);
++      await tester.tap(splitBox);
++      await tester.pumpAndSettle();
+       for (var i = 0; i < 2; i++) {
+         final field = find.descendant(
+           of: find.byType(GoalDateField).at(i),
+@@ -516,6 +522,7 @@ void main() {
+       expect(result, isNotNull);
+       expect(result!.startDate, today);
+       expect(result!.deadline, today);
++      expect(result!.splitUnits, true);
+       final gc = GoalCubit(
+         repository: goalRepository,
+         actionRepository: actionRepository,
+@@ -556,6 +563,7 @@ void main() {
+           deadline: DateTime.utc(now.year, now.month, now.day),
+           targetValue: 10,
+           unit: 'pages',
++          splitUnits: true,
+           dailyCap: 2,
+         );
+         await pumpScreen(
+@@ -605,6 +613,7 @@ void main() {
+             deadline: DateTime.utc(now.year, now.month, now.day),
+             targetValue: 10,
+             unit: 'pages',
++            splitUnits: true,
+             dailyCap: 2,
+           ),
+         );
+@@ -1056,6 +1065,7 @@ void main() {
+         deadline: DateTime.utc(now.year, now.month, now.day),
+         targetValue: 10,
+         unit: 'pages',
++        splitUnits: true,
+         dailyCap: 2,
+       ),
+     );
+diff --git a/test/skip_recovery_test.dart b/test/skip_recovery_test.dart
+index 220ce09..6c85626 100644
+--- a/test/skip_recovery_test.dart
++++ b/test/skip_recovery_test.dart
+@@ -30,6 +30,7 @@ void main() {
+     deadline: today.add(Duration(days: days)),
+     targetValue: target,
+     unit: unit,
++    splitUnits: unit == 'pages',
+     dailyCap: cap,
+   );
+   setUp(() {
+@@ -136,6 +137,7 @@ void main() {
+       deadline: today.subtract(const Duration(days: 1)),
+       targetValue: 2,
+       unit: 'pages',
++      splitUnits: true,
+     );
+     await gr.saveGoal(g);
+     await ar.save(
+diff --git a/test/split_units_flag_test.dart b/test/split_units_flag_test.dart
+new file mode 100644
+index 0000000..0ddb2a6
+--- /dev/null
++++ b/test/split_units_flag_test.dart
+@@ -0,0 +1,191 @@
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:sqflite_common_ffi/sqflite_ffi.dart';
++import 'package:trajectory/core/backup/backup_service.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/domain/services/priority_scheduling_service.dart';
++
++void main() {
++  late String path;
++  setUp(() {
++    SharedPreferences.setMockInitialValues({});
++    path =
++        '${Directory.systemTemp.path}/split-flag-${DateTime.now().microsecondsSinceEpoch}.db';
++  });
++  tearDown(() {
++    if (File(path).existsSync()) File(path).deleteSync();
++  });
++
++  test(
++    'v7 database migrates once: old list units get the flag, others not',
++    () async {
++      sqfliteFfiInit();
++      final old = await databaseFactoryFfi.openDatabase(
++        path,
++        options: OpenDatabaseOptions(
++          version: 7,
++          onCreate: (d, v) async {
++            await d.execute(
++              "CREATE TABLE goals (id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT,type TEXT NOT NULL,category TEXT,start_date TEXT NOT NULL,deadline TEXT,end_date TEXT,target_value REAL,current_value REAL NOT NULL DEFAULT 0,needs_review INTEGER NOT NULL DEFAULT 0,unit TEXT,frequency INTEGER,period TEXT,duration_minutes INTEGER,available_weekdays TEXT NOT NULL DEFAULT '[]',daily_cap REAL,minutes_per_unit REAL,priority INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
++            );
++            await d.execute(
++              'CREATE TABLE daily_actions (id TEXT PRIMARY KEY, goal_id TEXT NOT NULL,action_date TEXT NOT NULL,planned_value REAL NOT NULL,completed_value REAL NOT NULL DEFAULT 0,progress_credit REAL,unit TEXT NOT NULL,status TEXT NOT NULL,completed_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY (goal_id) REFERENCES goals(id) ON DELETE CASCADE)',
++            );
++          },
++        ),
++      );
++      final units = {
++        'lesson': 'Lessons ',
++        'ar': 'دروس',
++        'video': 'videos',
++        'km': 'km',
++        'arvid': 'فيديو',
++      };
++      for (final e in units.entries) {
++        final map = Goal(
++          id: e.key,
++          title: e.key,
++          type: GoalType.quantitative,
++          startDate: DateTime.utc(2026, 1, 1),
++          deadline: DateTime.utc(2026, 1, 3),
++          targetValue: 3,
++          unit: e.value,
++        ).toMap()..remove('split_units');
++        await old.insert('goals', map);
++      }
++      await old.close();
++
++      final db = GoalDatabase(databasePath: path);
++      final goals = {
++        for (final g in await SqliteGoalRepository(database: db).getGoals())
++          g.id: g.splitUnits,
++      };
++      expect(goals, {
++        'lesson': true,
++        'ar': true,
++        'video': false,
++        'km': false,
++        'arvid': false,
++      });
++      await db.close();
++      // Reopening runs no migration again, flags stay as stored.
++      final again = GoalDatabase(databasePath: path);
++      final repo = SqliteGoalRepository(database: again);
++      await repo.saveGoal(
++        (await repo.getGoals())
++            .firstWhere((g) => g.id == 'video')
++            .copyWith(splitUnits: true),
++      );
++      await again.close();
++      final third = GoalDatabase(databasePath: path);
++      final flags = {
++        for (final g in await SqliteGoalRepository(database: third).getGoals())
++          g.id: g.splitUnits,
++      };
++      expect(flags['video'], true);
++      expect(flags['km'], false);
++      await third.close();
++    },
++  );
++
++  test(
++    'a fresh database has the column and new goals default to off',
++    () async {
++      final db = GoalDatabase(databasePath: path);
++      final repo = SqliteGoalRepository(database: db);
++      await repo.saveGoal(
++        Goal(
++          id: 'n',
++          title: 'n',
++          type: GoalType.quantitative,
++          startDate: DateTime.utc(2026, 1, 1),
++          deadline: DateTime.utc(2026, 1, 3),
++          targetValue: 3,
++          unit: 'pages',
++        ),
++      );
++      expect((await repo.getGoals()).single.splitUnits, false);
++      await db.close();
++    },
++  );
++
++  test(
++    'old backup without the flag imports; new backup round-trips it',
++    () async {
++      final db = GoalDatabase(databasePath: path);
++      final goals = SqliteGoalRepository(database: db);
++      final actions = SqliteDailyActionRepository(database: db);
++      final service = BackupService(
++        goalRepository: goals,
++        actionRepository: actions,
++      );
++      Map<String, Object?> g(String id, String unit) => Goal(
++        id: id,
++        title: id,
++        type: GoalType.quantitative,
++        startDate: DateTime.utc(2026, 1, 1),
++        deadline: DateTime.utc(2026, 1, 3),
++        targetValue: 3,
++        unit: unit,
++      ).toMap()..remove('split_units');
++      final oldBackup = jsonEncode({
++        'format': BackupService.formatName,
++        'version': BackupService.currentVersion,
++        'exportedAt': DateTime.utc(2026).toIso8601String(),
++        'goals': [g('a', 'pages'), g('b', 'videos')],
++        'dailyActions': <Object?>[],
++      });
++      await service.importJson(oldBackup);
++      var flags = {for (final x in await goals.getGoals()) x.id: x.splitUnits};
++      expect(flags, {'a': true, 'b': false});
++
++      await goals.saveGoal(
++        (await goals.getGoals())
++            .firstWhere((x) => x.id == 'b')
++            .copyWith(splitUnits: true),
++      );
++      final exported = await service.exportJson();
++      final exportedGoals = (jsonDecode(exported)['goals'] as List)
++          .cast<Map<String, dynamic>>();
++      expect(exportedGoals.every((m) => m.containsKey('split_units')), true);
++      await goals.deleteGoal('a');
++      await goals.deleteGoal('b');
++      await service.importJson(exported);
++      flags = {for (final x in await goals.getGoals()) x.id: x.splitUnits};
++      expect(flags, {'a': true, 'b': true});
++      await db.close();
++    },
++  );
++
++  test('scheduler keeps whole units only when the goal splits units', () {
++    SchedulableGoal goal(bool split) => SchedulableGoal(
++      id: 'g',
++      title: 'g',
++      startDate: DateTime.utc(2026, 1, 1),
++      endDate: DateTime.utc(2026, 1, 3),
++      remainingUnits: 3,
++      unit: 'videos',
++      splitUnits: split,
++    );
++    expect(goal(true).isCountable, true);
++    expect(goal(false).isCountable, false);
++    expect(
++      SchedulableGoal(
++        id: 'g',
++        title: 'g',
++        startDate: DateTime.utc(2026, 1, 1),
++        endDate: DateTime.utc(2026, 1, 3),
++        remainingUnits: 3,
++        unit: 'pages',
++      ).isCountable,
++      false,
++    );
++  });
++}
+diff --git a/test/split_units_form_test.dart b/test/split_units_form_test.dart
+new file mode 100644
+index 0000000..f3ee906
+--- /dev/null
++++ b/test/split_units_form_test.dart
+@@ -0,0 +1,179 @@
++import 'dart:io';
++import 'dart:ui' as ui;
++
++import 'package:flutter/rendering.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/core/theme/app_theme.dart';
++import 'package:trajectory/core/theme/app_theme.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/quantitative_goal_fields.dart';
++
++ThemeData _withFont(ThemeData base, String lang) => base.copyWith(
++  textTheme: base.textTheme.apply(
++    fontFamily: lang == 'ar' ? 'NotoSansArabic' : 'Roboto',
++  ),
++);
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  setUpAll(() async {
++    Future<void> load(String family, String path) async {
++      final bytes = await File(path).readAsBytes();
++      await (FontLoader(
++        family,
++      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
++    }
++
++    await load('Roboto', 'test/fonts/Roboto.ttf');
++    await load('NotoSansArabic', 'test/fonts/NotoSansArabic.ttf');
++    final icons = File(
++      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/'
++      'material_fonts/MaterialIcons-Regular.otf',
++    );
++    if (icons.existsSync()) {
++      await load('MaterialIcons', icons.path);
++    }
++  });
++
++  Future<void> pumpForm(
++    WidgetTester tester,
++    GoalFormCubit cubit,
++    String lang,
++    GlobalKey boundary, {
++    bool dark = false,
++  }) async {
++    tester.view.physicalSize = const Size(390, 800);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    await tester.pumpWidget(
++      MaterialApp(
++        locale: Locale(lang),
++        supportedLocales: LocaleCubit.supported,
++        localizationsDelegates: appLocalizationsDelegates,
++        // The app's real themes, only with the test fonts applied.
++        theme: _withFont(dark ? AppTheme.dark() : AppTheme.light(), lang),
++        home: Scaffold(
++          body: RepaintBoundary(
++            key: boundary,
++            child: ColoredBox(
++              color: dark ? const Color(0xFF121212) : Colors.white,
++              child: Padding(
++                padding: const EdgeInsets.all(20),
++                child: SingleChildScrollView(
++                  child: Form(child: QuantitativeGoalFields(viewModel: cubit)),
++                ),
++              ),
++            ),
++          ),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++  }
++
++  for (final lang in ['en', 'ar']) {
++    testWidgets('checkbox toggles the flag and the goal carries it ($lang)', (
++      tester,
++    ) async {
++      final cubit = GoalFormCubit();
++      addTearDown(cubit.close);
++      final boundary = GlobalKey();
++      await pumpForm(tester, cubit, lang, boundary);
++      final label = lang == 'en' ? 'Each unit separately' : 'كل وحدة لوحدها';
++      expect(find.text(label), findsOneWidget);
++      final box = find.byKey(const ValueKey('splitUnitsCheckbox'));
++      expect(tester.widget<Checkbox>(box).value, false);
++      expect(cubit.state.splitUnits, false);
++
++      await tester.runAsync(() async {
++        final image =
++            await (boundary.currentContext!.findRenderObject()!
++                    as RenderRepaintBoundary)
++                .toImage();
++        final data = await image.toByteData(format: ui.ImageByteFormat.png);
++        Directory('/tmp/shots').createSync(recursive: true);
++        File(
++          '/tmp/shots/form_${lang}_off.png',
++        ).writeAsBytesSync(data!.buffer.asUint8List());
++      });
++
++      await tester.tap(box);
++      await tester.pumpAndSettle();
++      expect(cubit.state.splitUnits, true);
++      expect(tester.widget<Checkbox>(box).value, true);
++
++      cubit.titleController.text = 'Course';
++      cubit.targetValueController.text = '10';
++      cubit.unitController.text = 'videos';
++      cubit.setStartDate(DateTime.utc(2026, 1, 1));
++      cubit.setDeadline(DateTime.utc(2026, 1, 5));
++      expect(cubit.createGoal().splitUnits, true);
++
++      await tester.runAsync(() async {
++        final image =
++            await (boundary.currentContext!.findRenderObject()!
++                    as RenderRepaintBoundary)
++                .toImage();
++        final data = await image.toByteData(format: ui.ImageByteFormat.png);
++        File(
++          '/tmp/shots/form_${lang}_on.png',
++        ).writeAsBytesSync(data!.buffer.asUint8List());
++      });
++      await tester.tap(box);
++      await tester.pumpAndSettle();
++      expect(cubit.createGoal().splitUnits, false);
++      expect(tester.takeException(), isNull);
++    });
++  }
++
++  for (final lang in ['en', 'ar']) {
++    testWidgets('dark theme render ($lang)', (tester) async {
++      final cubit = GoalFormCubit()..setSplitUnits(true);
++      addTearDown(cubit.close);
++      final boundary = GlobalKey();
++      await pumpForm(tester, cubit, lang, boundary, dark: true);
++      await tester.runAsync(() async {
++        final image =
++            await (boundary.currentContext!.findRenderObject()!
++                    as RenderRepaintBoundary)
++                .toImage();
++        final data = await image.toByteData(format: ui.ImageByteFormat.png);
++        Directory('/tmp/shots').createSync(recursive: true);
++        File(
++          '/tmp/shots/form_${lang}_dark.png',
++        ).writeAsBytesSync(data!.buffer.asUint8List());
++      });
++      expect(tester.takeException(), isNull);
++    });
++  }
++
++  testWidgets('editing a goal starts from its saved flag', (tester) async {
++    final goal = Goal(
++      id: 'g',
++      title: 'g',
++      type: GoalType.quantitative,
++      startDate: DateTime.utc(2026, 1, 1),
++      deadline: DateTime.utc(2026, 1, 5),
++      targetValue: 5,
++      unit: 'videos',
++      splitUnits: true,
++    );
++    final cubit = GoalFormCubit(initialGoal: goal);
++    addTearDown(cubit.close);
++    await pumpForm(tester, cubit, 'en', GlobalKey());
++    expect(
++      tester
++          .widget<Checkbox>(find.byKey(const ValueKey('splitUnitsCheckbox')))
++          .value,
++      true,
++    );
++    expect(cubit.createGoal().splitUnits, true);
++  });
++}
+diff --git a/test/stage1_budget_workflow_test.dart b/test/stage1_budget_workflow_test.dart
+index 1a0f15c..ae0686a 100644
+--- a/test/stage1_budget_workflow_test.dart
++++ b/test/stage1_budget_workflow_test.dart
+@@ -36,6 +36,7 @@ void main() {
+     targetValue: target,
+     currentValue: current,
+     unit: 'pages',
++    splitUnits: true,
+   );
+ 
+   setUp(() {
+diff --git a/test/stage2_priority_scheduling_test.dart b/test/stage2_priority_scheduling_test.dart
+index 430b45c..cc53162 100644
+--- a/test/stage2_priority_scheduling_test.dart
++++ b/test/stage2_priority_scheduling_test.dart
+@@ -35,6 +35,7 @@ void main() {
+     deadline: today.add(Duration(days: end)),
+     targetValue: target,
+     unit: 'pages',
++    splitUnits: true,
+     minutesPerUnit: minutesPerUnit,
+     dailyCap: dailyCap,
+     priority: priority,
+diff --git a/test/undo_after_manual_edit_test.dart b/test/undo_after_manual_edit_test.dart
+index 29dcac5..26b27b2 100644
+--- a/test/undo_after_manual_edit_test.dart
++++ b/test/undo_after_manual_edit_test.dart
+@@ -43,6 +43,7 @@ void main() {
+         targetValue: 47,
+         currentValue: start,
+         unit: 'lesson',
++        splitUnits: true,
+         dailyCap: 4,
+         minutesPerUnit: 30,
+       ),
+diff --git a/test/undo_after_move_off_test.dart b/test/undo_after_move_off_test.dart
+index f2a77d3..af14844 100644
+--- a/test/undo_after_move_off_test.dart
++++ b/test/undo_after_move_off_test.dart
+@@ -41,6 +41,7 @@ void main() {
+         targetValue: 47,
+         currentValue: 0,
+         unit: 'lesson',
++        splitUnits: true,
+         dailyCap: 4,
+         minutesPerUnit: 30,
+       ),
+diff --git a/test/unit_actions_test.dart b/test/unit_actions_test.dart
+index 63f8841..c13831e 100644
+--- a/test/unit_actions_test.dart
++++ b/test/unit_actions_test.dart
+@@ -18,7 +18,12 @@ void main() {
+   late String path;
+   final now = DateTime.now();
+   final today = DateTime.utc(now.year, now.month, now.day);
+-  Goal goal({String unit = 'pages', double target = 10, int days = 0}) => Goal(
++  Goal goal({
++    String unit = 'pages',
++    double target = 10,
++    int days = 0,
++    bool? split,
++  }) => Goal(
+     id: 'g',
+     title: 'قراءة',
+     type: GoalType.quantitative,
+@@ -26,6 +31,7 @@ void main() {
+     deadline: today.add(Duration(days: days)),
+     targetValue: target,
+     unit: unit,
++    splitUnits: split ?? unit == 'pages',
+   );
+   setUp(() {
+     path = '/tmp/units-${DateTime.now().microsecondsSinceEpoch}.db';
+@@ -130,9 +136,35 @@ void main() {
+       expect(a.progressCredit, 10);
+     },
+   );
+-  test('unrecognized units are not guessed to be countable', () {
+-    expect(isCountableUnit('custom score'), false);
+-    expect(isCountableUnit('minutes'), false);
+-    expect(isCountableUnit('أسئلة'), true);
++  test('a unit name never decides splitting: the goal flag does', () async {
++    // "videos" used to stay one block because it was not on a list.
++    await gc.addGoal(goal(unit: 'videos', target: 4, split: true));
++    await ac.loadToday();
++    expect(ac.state.actions.length, 4);
++    expect(ac.state.actions.every((a) => a.plannedValue == 1), true);
++    await gr.deleteGoal('g');
++    // "pages" with the flag off is one block.
++    await gc.addGoal(goal(unit: 'pages', target: 4, split: false));
++    await ac.loadToday();
++    expect(ac.state.actions.length, 1);
++    expect(ac.state.actions.single.plannedValue, 4);
++  });
++  test('the flag survives save and reload and defaults to off', () async {
++    await gr.saveGoal(goal(unit: 'videos', split: true));
++    expect((await gr.getGoals()).single.splitUnits, true);
++    await gr.saveGoal(goal(unit: 'videos', split: false));
++    expect((await gr.getGoals()).single.splitUnits, false);
++    expect(Goal.fromMap({...goal().toMap()}..remove('split_units')).splitUnits,
++        false);
++  });
++  test('turning the flag on in an edit splits the remaining plan', () async {
++    await gc.addGoal(goal(unit: 'videos', target: 4, split: false));
++    await ac.loadToday();
++    expect(ac.state.actions.length, 1);
++    final saved = (await gr.getGoals()).single;
++    await gc.updateGoal(saved.copyWith(splitUnits: true));
++    await ac.loadToday();
++    expect(ac.state.actions.length, 4);
++    expect(ac.state.actions.fold<double>(0, (s, a) => s + a.plannedValue), 4);
+   });
+ }

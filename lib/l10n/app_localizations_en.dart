@@ -495,6 +495,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hintUnit => 'Lessons, pages, books...';
 
   @override
+  String get splitUnitsLabel => 'Each unit separately';
+
+  @override
   String get enterCurrentValue => 'Enter current value';
 
   @override

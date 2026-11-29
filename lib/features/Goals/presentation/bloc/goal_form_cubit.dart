@@ -16,6 +16,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
            startDate: initialGoal?.startDate,
            deadline: initialGoal?.deadline,
            endDate: initialGoal?.endDate,
+           splitUnits: initialGoal?.splitUnits ?? false,
          ),
        ) {
     final goal = initialGoal;
@@ -63,6 +64,10 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     if (state.type != type) {
       emit(state.copyWith(type: type));
     }
+  }
+
+  void setSplitUnits(bool value) {
+    if (state.splitUnits != value) emit(state.copyWith(splitUnits: value));
   }
 
   void setPeriod(GoalPeriod? period) {
@@ -140,6 +145,7 @@ class GoalFormCubit extends Cubit<GoalFormState> {
                   formatQuantity(initialGoal!.minutesPerUnit!)
           ? initialGoal!.minutesPerUnit
           : _optionalNumber(minutesPerUnitController),
+      splitUnits: state.type == GoalType.quantitative && state.splitUnits,
       priority: _optionalInteger(priorityController) ?? 0,
       dailyCap: _dailyCapValue(),
       status: initialGoal?.status ?? GoalStatus.active,

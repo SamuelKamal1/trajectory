@@ -225,6 +225,7 @@
   },
   "enterTargetValue": "أدخل القيمة المستهدفة",
   "hintUnit": "دروس، صفحات، كتب...",
+  "splitUnitsLabel": "كل وحدة لوحدها",
   "enterCurrentValue": "أدخل القيمة الحالية",
   "mustBePositive": "يجب أن تكون {label} أكبر من صفر",
   "@mustBePositive": {

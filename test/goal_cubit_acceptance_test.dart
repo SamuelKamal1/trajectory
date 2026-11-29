@@ -51,6 +51,7 @@ void main() {
           deadline: start.add(const Duration(days: 2)),
           targetValue: 9,
           unit: 'pages',
+          splitUnits: true,
         ),
       );
 
@@ -78,6 +79,7 @@ void main() {
         targetValue: 5,
         currentValue: 6,
         unit: 'pages',
+        splitUnits: true,
       ),
       throwsArgumentError,
     );
@@ -94,6 +96,7 @@ void main() {
           startDate: fixtureToday(),
           targetValue: 5,
           unit: 'pages',
+          splitUnits: true,
         ),
       );
 
@@ -150,6 +153,7 @@ void main() {
       deadline: start.add(const Duration(days: 2)),
       targetValue: 9,
       unit: 'pages',
+      splitUnits: true,
     );
     await cubit.addGoal(goal);
 
@@ -198,6 +202,7 @@ void main() {
       deadline: DateTime.utc(2026, 11, 3),
       targetValue: 9,
       unit: 'pages',
+      splitUnits: true,
     );
     final form = GoalFormCubit(initialGoal: original);
     addTearDown(form.close);
@@ -224,6 +229,7 @@ void main() {
           deadline: start,
           targetValue: 1,
           unit: 'pages',
+          splitUnits: true,
         ),
       );
       final rowId = (await actions.getForDate(start)).first.id;

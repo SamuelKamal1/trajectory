@@ -35,6 +35,7 @@ void main() {
     deadline: today.add(Duration(days: end)),
     targetValue: target,
     unit: 'pages',
+    splitUnits: true,
     minutesPerUnit: minutesPerUnit,
     dailyCap: dailyCap,
     priority: priority,

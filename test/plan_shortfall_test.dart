@@ -163,6 +163,7 @@ void main() {
           targetValue: 47,
           currentValue: 10,
           unit: 'lessons',
+          splitUnits: true,
           dailyCap: 4,
         ),
       );
@@ -256,6 +257,7 @@ void main() {
       deadline: DateTime.utc(2026, 12, 6),
       targetValue: 47,
       unit: 'lessons',
+      splitUnits: true,
       dailyCap: 4,
     );
     final shortfall = PlanShortfall(

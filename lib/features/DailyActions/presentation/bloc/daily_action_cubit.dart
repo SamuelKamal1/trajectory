@@ -761,6 +761,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
           unit: goal.unit ?? '',
           priority: goal.priority,
           minutesPerUnit: goal.minutesPerUnit,
+          splitUnits: goal.splitUnits,
           dailyCap: goal.dailyCap,
           availableWeekdays: goal.availableWeekdays,
           initialPlacedCents: placed,

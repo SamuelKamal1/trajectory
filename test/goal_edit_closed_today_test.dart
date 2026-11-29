@@ -43,6 +43,7 @@ void main() {
         deadline: tomorrow,
         targetValue: 8,
         unit: 'pages',
+        splitUnits: true,
         dailyCap: 4,
       ),
     );

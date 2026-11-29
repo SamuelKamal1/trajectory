@@ -30,6 +30,7 @@ void main() {
     deadline: today.add(Duration(days: days)),
     targetValue: target,
     unit: unit,
+    splitUnits: unit == 'pages',
     dailyCap: cap,
   );
   setUp(() {
@@ -136,6 +137,7 @@ void main() {
       deadline: today.subtract(const Duration(days: 1)),
       targetValue: 2,
       unit: 'pages',
+      splitUnits: true,
     );
     await gr.saveGoal(g);
     await ar.save(

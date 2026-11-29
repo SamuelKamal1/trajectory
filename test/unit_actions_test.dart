@@ -18,7 +18,12 @@ void main() {
   late String path;
   final now = DateTime.now();
   final today = DateTime.utc(now.year, now.month, now.day);
-  Goal goal({String unit = 'pages', double target = 10, int days = 0}) => Goal(
+  Goal goal({
+    String unit = 'pages',
+    double target = 10,
+    int days = 0,
+    bool? split,
+  }) => Goal(
     id: 'g',
     title: 'قراءة',
     type: GoalType.quantitative,
@@ -26,6 +31,7 @@ void main() {
     deadline: today.add(Duration(days: days)),
     targetValue: target,
     unit: unit,
+    splitUnits: split ?? unit == 'pages',
   );
   setUp(() {
     path = '/tmp/units-${DateTime.now().microsecondsSinceEpoch}.db';
@@ -130,9 +136,35 @@ void main() {
       expect(a.progressCredit, 10);
     },
   );
-  test('unrecognized units are not guessed to be countable', () {
-    expect(isCountableUnit('custom score'), false);
-    expect(isCountableUnit('minutes'), false);
-    expect(isCountableUnit('أسئلة'), true);
+  test('a unit name never decides splitting: the goal flag does', () async {
+    // "videos" used to stay one block because it was not on a list.
+    await gc.addGoal(goal(unit: 'videos', target: 4, split: true));
+    await ac.loadToday();
+    expect(ac.state.actions.length, 4);
+    expect(ac.state.actions.every((a) => a.plannedValue == 1), true);
+    await gr.deleteGoal('g');
+    // "pages" with the flag off is one block.
+    await gc.addGoal(goal(unit: 'pages', target: 4, split: false));
+    await ac.loadToday();
+    expect(ac.state.actions.length, 1);
+    expect(ac.state.actions.single.plannedValue, 4);
+  });
+  test('the flag survives save and reload and defaults to off', () async {
+    await gr.saveGoal(goal(unit: 'videos', split: true));
+    expect((await gr.getGoals()).single.splitUnits, true);
+    await gr.saveGoal(goal(unit: 'videos', split: false));
+    expect((await gr.getGoals()).single.splitUnits, false);
+    expect(Goal.fromMap({...goal().toMap()}..remove('split_units')).splitUnits,
+        false);
+  });
+  test('turning the flag on in an edit splits the remaining plan', () async {
+    await gc.addGoal(goal(unit: 'videos', target: 4, split: false));
+    await ac.loadToday();
+    expect(ac.state.actions.length, 1);
+    final saved = (await gr.getGoals()).single;
+    await gc.updateGoal(saved.copyWith(splitUnits: true));
+    await ac.loadToday();
+    expect(ac.state.actions.length, 4);
+    expect(ac.state.actions.fold<double>(0, (s, a) => s + a.plannedValue), 4);
   });
 }

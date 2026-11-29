@@ -43,6 +43,7 @@ void main() {
         targetValue: 47,
         currentValue: start,
         unit: 'lesson',
+        splitUnits: true,
         dailyCap: 4,
         minutesPerUnit: 30,
       ),

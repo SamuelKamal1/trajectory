@@ -1,5 +1,4 @@
 import '../models/daily_action.dart';
-import 'unit_action_splitter.dart';
 
 /// One quantitative goal taking part in budget-aware scheduling.
 class SchedulableGoal {
@@ -12,6 +11,7 @@ class SchedulableGoal {
     required this.unit,
     this.priority = 0,
     this.minutesPerUnit,
+    this.splitUnits = false,
     this.dailyCap,
     this.availableWeekdays = const [],
     this.initialPlacedCents,
@@ -37,6 +37,9 @@ class SchedulableGoal {
   /// Known time cost per unit; null means the goal does not spend budget.
   final double? minutesPerUnit;
 
+  /// Each unit is its own action, so day shares are whole units.
+  final bool splitUnits;
+
   /// Per-day unit cap; null means uncapped.
   final double? dailyCap;
   final List<int> availableWeekdays;
@@ -56,7 +59,7 @@ class SchedulableGoal {
 
   /// Countable units (pages, lessons, ...) move only as whole units, the
   /// same granularity [GoalPlanningService] plans them in.
-  bool get isCountable => isCountableUnit(unit);
+  bool get isCountable => splitUnits;
 }
 
 /// A goal whose remaining work cannot fit before its deadline once the

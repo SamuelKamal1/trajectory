@@ -54,6 +54,7 @@ void main() {
         deadline: today,
         targetValue: 4,
         unit: 'pages',
+        splitUnits: true,
       ),
     );
 
@@ -75,6 +76,7 @@ void main() {
         deadline: today,
         targetValue: 4,
         unit: 'pages',
+        splitUnits: true,
       ),
     );
     await cubit.loadToday();
@@ -110,6 +112,7 @@ void main() {
         deadline: today,
         targetValue: 4,
         unit: 'pages',
+        splitUnits: true,
       ),
     );
     await cubit.loadToday();
@@ -130,6 +133,7 @@ void main() {
       deadline: today.add(const Duration(days: 1)),
       targetValue: 4,
       unit: 'pages',
+      splitUnits: true,
     );
     await goalRepository.saveGoal(goal);
     await cubit.loadToday();
@@ -180,6 +184,7 @@ void main() {
       deadline: today.add(const Duration(days: 1)),
       targetValue: 4,
       unit: 'pages',
+      splitUnits: true,
     );
     await goalRepository.saveGoal(goal);
     await cubit.loadToday();

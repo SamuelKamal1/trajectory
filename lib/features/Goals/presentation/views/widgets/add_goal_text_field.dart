@@ -19,9 +19,11 @@ class AddGoalTextField extends StatelessWidget {
     this.controller,
     this.validator,
     this.readable = false,
+    this.bottomPadding = 20,
   });
 
   final bool readable;
+  final double bottomPadding;
   final String label;
   final String hintText;
   final bool isRequired;
@@ -33,7 +35,7 @@ class AddGoalTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: EdgeInsets.only(bottom: bottomPadding),
       child: controller == null
           ? TextFormField(
               initialValue: initialValue,

@@ -498,6 +498,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get hintUnit => 'دروس، صفحات، كتب...';
 
   @override
+  String get splitUnitsLabel => 'كل وحدة لوحدها';
+
+  @override
   String get enterCurrentValue => 'أدخل القيمة الحالية';
 
   @override

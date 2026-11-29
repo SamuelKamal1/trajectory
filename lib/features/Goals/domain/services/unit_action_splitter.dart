@@ -1,34 +1,5 @@
 import 'package:sqflite/sqflite.dart';
 
-/// Only explicitly recognized countable units. Distance/time/custom units stay intact.
-bool isCountableUnit(String unit) => const {
-  'page',
-  'pages',
-  'صفحة',
-  'صفحات',
-  'سؤال',
-  'أسئلة',
-  'اسئلة',
-  'question',
-  'questions',
-  'درس',
-  'دروس',
-  'lesson',
-  'lessons',
-  'تمرين',
-  'تمارين',
-  'exercise',
-  'exercises',
-  'فصل',
-  'فصول',
-  'chapter',
-  'chapters',
-  'كلمة',
-  'كلمات',
-  'word',
-  'words',
-}.contains(unit.trim().toLowerCase());
-
 /// Inserts a regenerated plan row. Completed and skipped rows keep their
 /// deterministic ids, so when one of them owns [row]'s id the regenerated
 /// row takes a '/rN' suffix instead of being silently ignored. A live
@@ -68,7 +39,7 @@ Future<bool> insertRegeneratedAction(
 
 Future<void> splitPendingUnitActions(DatabaseExecutor db) async {
   final rows = await db.rawQuery(
-    "SELECT a.* FROM daily_actions a JOIN goals g ON g.id=a.goal_id WHERE g.type='quantity' AND a.status IN ('planned','missed') AND a.completed_value=0 AND a.planned_value>1 AND a.action_date>=?",
+    "SELECT a.* FROM daily_actions a JOIN goals g ON g.id=a.goal_id WHERE g.type='quantity' AND g.split_units=1 AND a.status IN ('planned','missed') AND a.completed_value=0 AND a.planned_value>1 AND a.action_date>=?",
     [
       DateTime.utc(
         DateTime.now().year,
@@ -78,7 +49,6 @@ Future<void> splitPendingUnitActions(DatabaseExecutor db) async {
     ],
   );
   for (final row in rows) {
-    if (!isCountableUnit(row['unit'] as String)) continue;
     final cents = ((row['planned_value'] as num).toDouble() * 100).round();
     // Keep the original id for the first unit: generating an old aggregate cannot duplicate it.
     await db.update(
