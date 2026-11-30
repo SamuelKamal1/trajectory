@@ -23,6 +23,11 @@ class GoalCubit extends Cubit<GoalState> {
     emit(state.copyWith(selectedFilter: index));
   }
 
+  /// Dismisses feedback without changing saved goals or retrying a failed edit.
+  void dismissError() {
+    emit(state.copyWith(clearError: true));
+  }
+
   Future<void> loadGoals() async {
     await _run(() async {
       var goals = await _repository.getGoals();
@@ -58,7 +63,7 @@ class GoalCubit extends Cubit<GoalState> {
           clearError: true,
         ),
       );
-    });
+    }, goalType: goal.type);
   }
 
   Future<void> updateGoal(Goal goal) async {
@@ -154,7 +159,7 @@ class GoalCubit extends Cubit<GoalState> {
           clearError: true,
         ),
       );
-    });
+    }, goalType: goal.type);
   }
 
   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
@@ -390,7 +395,10 @@ class GoalCubit extends Cubit<GoalState> {
     });
   }
 
-  Future<void> _run(Future<void> Function() operation) async {
+  Future<void> _run(
+    Future<void> Function() operation, {
+    GoalType? goalType,
+  }) async {
     emit(state.copyWith(status: GoalStatusState.loading, clearError: true));
     try {
       await operation();
@@ -398,7 +406,10 @@ class GoalCubit extends Cubit<GoalState> {
       emit(
         state.copyWith(
           status: GoalStatusState.failure,
-          errorMessage: 'Unable to update goals: $error',
+          errorMessage: goalType == GoalType.quantitative &&
+                  error.toString().contains('planInfeasible')
+              ? 'planInfeasible:quantitative'
+              : 'Unable to update goals: $error',
         ),
       );
     }

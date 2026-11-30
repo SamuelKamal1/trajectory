@@ -9,6 +9,15 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get goalsOperationError => 'العملية ماكملتش. جرّب تاني.';
+
+  @override
+  String get dismissNotice => 'إخفاء';
+
+  @override
+  String get quantityPlanInfeasible => 'الشغل مش هيلحق يخلص في الميعاد. زوّد الأيام أو الحد اليومي، أو أجّل الموعد.';
+
+  @override
   String get appTitle => 'Trajectory';
 
   @override
@@ -691,7 +700,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get capacityScope => 'الحد للهدف ده، مش مجموع حمل كل أهدافك. مفيش هدف بياخد وقت من غيره تلقائيًا. لو الخطة مش بتسع، مدّد الموعد أو قلل الهدف أو غيّر الحد بنفسك.';
 
   @override
-  String get planInfeasible => 'الشغل المتبقي مش بيسع الأيام والحد اليومي. راجع الموعد أو الكمية أو الحدود. إنجازك الفعلي محفوظ.';
+  String get planInfeasible => 'الأيام المختارة مش مناسبة للخطة. اختار أيام تانية أو مدّد الموعد.';
 
   @override
   String get mon => 'الاثنين';
@@ -807,7 +816,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get skipExtendConfirm => 'مد الموعد وكمل';
 
   @override
-  String get skipPlanHelp => 'التخطي بيأجل الإجراء مش بيلغي الكمية. الأهداف الكمية بتتعوض على الأيام المتاحة؛ ولو محتاجة وقت إضافي هتختار تمد الموعد أو تلغي التخطي. العادات بتتخطى المرة دي بس.';
+  String get skipPlanHelp => 'الشغل اللي بتتخطاه بيتنقل ليوم تاني. العادات بتتخطى المرة دي بس.';
 
   @override
   String get skippedActions => 'الإجراءات المتخطاة';

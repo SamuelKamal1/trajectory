@@ -68,7 +68,7 @@ class GoalShortfallCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             shortfall.dailyCap == null
-                ? context.l10n.planInfeasible
+                ? context.l10n.quantityPlanInfeasible
                 : context.l10n.goalDoesNotFitBody(
                     formatQuantity(shortfall.unplacedAmount.ceilToDouble()),
                     goal.unit ?? '',
@@ -105,7 +105,9 @@ class GoalShortfallCard extends StatelessWidget {
     final error = goals.state.errorMessage;
     if (error != null) {
       if (context.mounted) {
-        AppSnakbars.showError(context, message: context.l10n.planInfeasible);
+        AppSnakbars.showError(
+          context, message: context.l10n.quantityPlanInfeasible,
+        );
       }
       return;
     }

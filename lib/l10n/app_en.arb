@@ -1,4 +1,7 @@
 {
+  "goalsOperationError": "Couldn't complete that. Try again.",
+  "dismissNotice": "Dismiss",
+  "quantityPlanInfeasible": "Work won't finish by the deadline. Add more days, raise the daily limit, or extend the deadline.",
   "appTitle": "Trajectory",
   "onboardingWelcomeTitle": "Welcome to Trajectory",
   "onboardingTrackTitle": "Track Your Progress",
@@ -365,7 +368,7 @@
   "dailyCap": "Maximum units per available day",
   "dailyCapHint": "Leave blank or 0 for no limit",
   "capacityScope": "This limit belongs to this goal, not your combined workload. No goal takes time from another automatically. If the plan cannot fit, extend its deadline, lower its target, or edit the limit yourself.",
-  "planInfeasible": "The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.",
+  "planInfeasible": "The selected days don't fit this plan. Choose other days or extend the end date.",
   "mon": "Mon",
   "tue": "Tue",
   "wed": "Wed",
@@ -403,7 +406,7 @@
   "skipExtendTitle": "More days needed",
   "skipExtendMessage": "The remaining work cannot fit before your deadline. Move the deadline to {date} and rebalance the plan? Your target and completed progress stay unchanged. Undo skip will not shorten this confirmed deadline.",
   "skipExtendConfirm": "Extend and continue",
-  "skipPlanHelp": "Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.",
+  "skipPlanHelp": "Skipped work moves to another day. Habits skip only this occurrence.",
   "skippedActions": "Skipped actions",
   "@skipExtendMessage": {
     "placeholders": {

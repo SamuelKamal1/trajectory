@@ -7,6 +7,7 @@ import 'package:trajectory/core/widgets/planning_style.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 
 /// Shows a one-time congratulations dialog when a goal transitions to
 /// completed, offering to keep it as done or delete it.
@@ -114,9 +115,14 @@ class _GoalCompletionListenerState extends State<GoalCompletionListener> {
             ),
             FilledButton(
               style: PlanningStyle.button(ctx),
-              onPressed: () {
+              onPressed: () async {
+                final actions = context.read<DailyActionCubit>();
                 Navigator.pop(ctx);
-                unawaited(goals.deleteGoal(goal.id));
+                await goals.deleteGoal(goal.id);
+                if (goals.state.errorMessage == null &&
+                    !goals.state.goals.any((g) => g.id == goal.id)) {
+                  actions.removeGoal(goal.id);
+                }
               },
               child: Text(l.deleteGoal),
             ),

@@ -11,6 +11,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_completion_listener.dart';
 import 'package:trajectory/core/locale/localization_delegates.dart';
+import 'package:trajectory/features/Goals/domain/domain.dart';
 
 class _FakeGoalRepository implements GoalRepository {
   _FakeGoalRepository(this.goals);
@@ -134,6 +135,12 @@ void main() {
     final (gc, ac, _) = cubits(repo);
     addTearDown(gc.close);
     addTearDown(ac.close);
+    ac.emit(ac.state.copyWith(
+      actions: [DailyAction(id: 'old', goalId: 'g', actionDate: today,
+        plannedValue: 1, unit: 'pages')],
+      infeasibleGoalIds: {'g'},
+      shortfalls: const {'g': PlanShortfall(goalId: 'g', unplacedAmount: 1)},
+    ));
     await gc.loadGoals();
     await pump(tester, gc: gc, ac: ac);
 
@@ -152,6 +159,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(repo.goals, isEmpty);
     expect(gc.state.goals, isEmpty);
+    expect(ac.state.actions, isEmpty);
+    expect(ac.state.shortfalls, isEmpty);
+    expect(ac.state.infeasibleGoalIds, isEmpty);
     expect(tester.takeException(), isNull);
   });
 

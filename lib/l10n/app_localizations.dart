@@ -95,6 +95,24 @@ abstract class AppLocalizations {
     Locale('en')
   ];
 
+  /// No description provided for @goalsOperationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t complete that. Try again.'**
+  String get goalsOperationError;
+
+  /// No description provided for @dismissNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismissNotice;
+
+  /// No description provided for @quantityPlanInfeasible.
+  ///
+  /// In en, this message translates to:
+  /// **'Work won\'t finish by the deadline. Add more days, raise the daily limit, or extend the deadline.'**
+  String get quantityPlanInfeasible;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
@@ -1364,7 +1382,7 @@ abstract class AppLocalizations {
   /// No description provided for @planInfeasible.
   ///
   /// In en, this message translates to:
-  /// **'The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.'**
+  /// **'The selected days don\'t fit this plan. Choose other days or extend the end date.'**
   String get planInfeasible;
 
   /// No description provided for @mon.
@@ -1592,7 +1610,7 @@ abstract class AppLocalizations {
   /// No description provided for @skipPlanHelp.
   ///
   /// In en, this message translates to:
-  /// **'Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.'**
+  /// **'Skipped work moves to another day. Habits skip only this occurrence.'**
   String get skipPlanHelp;
 
   /// No description provided for @skippedActions.

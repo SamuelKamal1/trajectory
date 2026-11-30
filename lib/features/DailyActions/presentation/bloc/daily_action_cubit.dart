@@ -197,7 +197,14 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     final remaining = state.actions
         .where((action) => action.goalId != goalId)
         .toList(growable: false);
-    emit(state.copyWith(actions: remaining));
+    emit(state.copyWith(
+      actions: remaining,
+      infeasibleGoalIds: {...state.infeasibleGoalIds}..remove(goalId),
+      shortfalls: {...state.shortfalls}..remove(goalId),
+      scheduleConflicts: state.scheduleConflicts
+          .where((conflict) => conflict.goalId != goalId)
+          .toList(growable: false),
+    ));
   }
 
   /// Re-runs the priority budget pass and reloads the visible range after

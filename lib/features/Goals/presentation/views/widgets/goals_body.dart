@@ -1,4 +1,3 @@
-import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,6 +6,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/active_goal
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_row.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/goals_error_notice.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
@@ -49,10 +49,17 @@ class GoalsBody extends StatelessWidget {
                 GoalsBanner(goals: filteredGoals),
                 const SizedBox(height: 20),
                 if (state.errorMessage != null)
-                  state.errorMessage!.contains('planInfeasible')
-                      ? PlanningNotice(message: context.l10n.planInfeasible)
-                      : Text(state.errorMessage!)
-                else if (state.isLoading)
+                  GoalsErrorNotice(
+                    planningError: state.errorMessage!.contains('planInfeasible'),
+                    quantityError: state.errorMessage!.contains(
+                      'planInfeasible:quantitative',
+                    ),
+                    onRetry: state.goals.isEmpty
+                        ? context.read<GoalCubit>().loadGoals
+                        : null,
+                    onDismiss: context.read<GoalCubit>().dismissError,
+                  ),
+                if (state.isLoading && state.goals.isEmpty)
                   SizedBox(
                     width: 42,
                     height: 42,

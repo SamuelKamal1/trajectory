@@ -116,7 +116,9 @@ class GoalsDetailsHeader extends StatelessWidget {
                               goalError.contains('historyUnitLocked')
                           ? context.l10n.historyUnitLocked
                           : goalError?.contains('planInfeasible') == true
-                          ? context.l10n.planInfeasible
+                          ? (goal!.type == GoalType.quantitative
+                              ? context.l10n.quantityPlanInfeasible
+                              : context.l10n.planInfeasible)
                           : goalError ?? actionError;
                       if (error == null) {
                         AppSnakbars.showSuccess(
@@ -124,7 +126,8 @@ class GoalsDetailsHeader extends StatelessWidget {
                           message: context.l10n.goalUpdatedSuccess,
                         );
                       } else {
-                        if (error == context.l10n.planInfeasible) {
+                        if (error == context.l10n.planInfeasible ||
+                            error == context.l10n.quantityPlanInfeasible) {
                           PlanningNotice.show(context, error);
                         } else {
                           AppSnakbars.showError(context, message: error);

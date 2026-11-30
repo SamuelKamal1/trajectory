@@ -1,0 +1,863 @@
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+index 011936a..72fb68b 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+@@ -197,7 +197,14 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+     final remaining = state.actions
+         .where((action) => action.goalId != goalId)
+         .toList(growable: false);
+-    emit(state.copyWith(actions: remaining));
++    emit(state.copyWith(
++      actions: remaining,
++      infeasibleGoalIds: {...state.infeasibleGoalIds}..remove(goalId),
++      shortfalls: {...state.shortfalls}..remove(goalId),
++      scheduleConflicts: state.scheduleConflicts
++          .where((conflict) => conflict.goalId != goalId)
++          .toList(growable: false),
++    ));
+   }
+ 
+   /// Re-runs the priority budget pass and reloads the visible range after
+diff --git a/lib/features/Goals/presentation/bloc/goal_cubit.dart b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+index a7ad342..c683a2b 100644
+--- a/lib/features/Goals/presentation/bloc/goal_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+@@ -23,6 +23,11 @@ class GoalCubit extends Cubit<GoalState> {
+     emit(state.copyWith(selectedFilter: index));
+   }
+ 
++  /// Dismisses feedback without changing saved goals or retrying a failed edit.
++  void dismissError() {
++    emit(state.copyWith(clearError: true));
++  }
++
+   Future<void> loadGoals() async {
+     await _run(() async {
+       var goals = await _repository.getGoals();
+@@ -58,7 +63,7 @@ class GoalCubit extends Cubit<GoalState> {
+           clearError: true,
+         ),
+       );
+-    });
++    }, goalType: goal.type);
+   }
+ 
+   Future<void> updateGoal(Goal goal) async {
+@@ -154,7 +159,7 @@ class GoalCubit extends Cubit<GoalState> {
+           clearError: true,
+         ),
+       );
+-    });
++    }, goalType: goal.type);
+   }
+ 
+   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
+@@ -390,7 +395,10 @@ class GoalCubit extends Cubit<GoalState> {
+     });
+   }
+ 
+-  Future<void> _run(Future<void> Function() operation) async {
++  Future<void> _run(
++    Future<void> Function() operation, {
++    GoalType? goalType,
++  }) async {
+     emit(state.copyWith(status: GoalStatusState.loading, clearError: true));
+     try {
+       await operation();
+@@ -398,7 +406,10 @@ class GoalCubit extends Cubit<GoalState> {
+       emit(
+         state.copyWith(
+           status: GoalStatusState.failure,
+-          errorMessage: 'Unable to update goals: $error',
++          errorMessage: goalType == GoalType.quantitative &&
++                  error.toString().contains('planInfeasible')
++              ? 'planInfeasible:quantitative'
++              : 'Unable to update goals: $error',
+         ),
+       );
+     }
+diff --git a/lib/features/Goals/presentation/views/widgets/goal_completion_listener.dart b/lib/features/Goals/presentation/views/widgets/goal_completion_listener.dart
+index b03f9be..cfc1b5a 100644
+--- a/lib/features/Goals/presentation/views/widgets/goal_completion_listener.dart
++++ b/lib/features/Goals/presentation/views/widgets/goal_completion_listener.dart
+@@ -7,6 +7,7 @@ import 'package:trajectory/core/widgets/planning_style.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+ 
+ /// Shows a one-time congratulations dialog when a goal transitions to
+ /// completed, offering to keep it as done or delete it.
+@@ -114,9 +115,14 @@ class _GoalCompletionListenerState extends State<GoalCompletionListener> {
+             ),
+             FilledButton(
+               style: PlanningStyle.button(ctx),
+-              onPressed: () {
++              onPressed: () async {
++                final actions = context.read<DailyActionCubit>();
+                 Navigator.pop(ctx);
+-                unawaited(goals.deleteGoal(goal.id));
++                await goals.deleteGoal(goal.id);
++                if (goals.state.errorMessage == null &&
++                    !goals.state.goals.any((g) => g.id == goal.id)) {
++                  actions.removeGoal(goal.id);
++                }
+               },
+               child: Text(l.deleteGoal),
+             ),
+diff --git a/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart b/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart
+index 09af340..ef3bcd4 100644
+--- a/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart
++++ b/lib/features/Goals/presentation/views/widgets/goal_shortfall_card.dart
+@@ -68,7 +68,7 @@ class GoalShortfallCard extends StatelessWidget {
+           const SizedBox(height: 8),
+           Text(
+             shortfall.dailyCap == null
+-                ? context.l10n.planInfeasible
++                ? context.l10n.quantityPlanInfeasible
+                 : context.l10n.goalDoesNotFitBody(
+                     formatQuantity(shortfall.unplacedAmount.ceilToDouble()),
+                     goal.unit ?? '',
+@@ -105,7 +105,9 @@ class GoalShortfallCard extends StatelessWidget {
+     final error = goals.state.errorMessage;
+     if (error != null) {
+       if (context.mounted) {
+-        AppSnakbars.showError(context, message: context.l10n.planInfeasible);
++        AppSnakbars.showError(
++          context, message: context.l10n.quantityPlanInfeasible,
++        );
+       }
+       return;
+     }
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_body.dart b/lib/features/Goals/presentation/views/widgets/goals_body.dart
+index b29590b..1dcd148 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_body.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_body.dart
+@@ -1,4 +1,3 @@
+-import 'package:trajectory/core/widgets/planning_notice.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+@@ -7,6 +6,7 @@ import 'package:trajectory/features/Goals/presentation/views/widgets/active_goal
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_filter_row.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_header.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_error_notice.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
+@@ -49,10 +49,17 @@ class GoalsBody extends StatelessWidget {
+                 GoalsBanner(goals: filteredGoals),
+                 const SizedBox(height: 20),
+                 if (state.errorMessage != null)
+-                  state.errorMessage!.contains('planInfeasible')
+-                      ? PlanningNotice(message: context.l10n.planInfeasible)
+-                      : Text(state.errorMessage!)
+-                else if (state.isLoading)
++                  GoalsErrorNotice(
++                    planningError: state.errorMessage!.contains('planInfeasible'),
++                    quantityError: state.errorMessage!.contains(
++                      'planInfeasible:quantitative',
++                    ),
++                    onRetry: state.goals.isEmpty
++                        ? context.read<GoalCubit>().loadGoals
++                        : null,
++                    onDismiss: context.read<GoalCubit>().dismissError,
++                  ),
++                if (state.isLoading && state.goals.isEmpty)
+                   SizedBox(
+                     width: 42,
+                     height: 42,
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_details_header.dart b/lib/features/Goals/presentation/views/widgets/goals_details_header.dart
+index 6e5e37f..ce15d27 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_details_header.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_details_header.dart
+@@ -116,7 +116,9 @@ class GoalsDetailsHeader extends StatelessWidget {
+                               goalError.contains('historyUnitLocked')
+                           ? context.l10n.historyUnitLocked
+                           : goalError?.contains('planInfeasible') == true
+-                          ? context.l10n.planInfeasible
++                          ? (goal!.type == GoalType.quantitative
++                              ? context.l10n.quantityPlanInfeasible
++                              : context.l10n.planInfeasible)
+                           : goalError ?? actionError;
+                       if (error == null) {
+                         AppSnakbars.showSuccess(
+@@ -124,7 +126,8 @@ class GoalsDetailsHeader extends StatelessWidget {
+                           message: context.l10n.goalUpdatedSuccess,
+                         );
+                       } else {
+-                        if (error == context.l10n.planInfeasible) {
++                        if (error == context.l10n.planInfeasible ||
++                            error == context.l10n.quantityPlanInfeasible) {
+                           PlanningNotice.show(context, error);
+                         } else {
+                           AppSnakbars.showError(context, message: error);
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_error_notice.dart b/lib/features/Goals/presentation/views/widgets/goals_error_notice.dart
+new file mode 100644
+index 0000000..673cb32
+--- /dev/null
++++ b/lib/features/Goals/presentation/views/widgets/goals_error_notice.dart
+@@ -0,0 +1,65 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/l10n_ext.dart';
++import 'package:trajectory/core/widgets/planning_style.dart';
++
++/// Non-blocking feedback. Retrying reloads saved goals, never repeats an edit.
++class GoalsErrorNotice extends StatelessWidget {
++  const GoalsErrorNotice({
++    super.key,
++    required this.planningError,
++    this.quantityError = false,
++    this.onRetry,
++    required this.onDismiss,
++  });
++
++  final bool planningError;
++  final bool quantityError;
++  final VoidCallback? onRetry;
++  final VoidCallback onDismiss;
++
++  @override
++  Widget build(BuildContext context) {
++    final accent = PlanningStyle.accent(context);
++    return Container(
++      margin: const EdgeInsets.only(bottom: 12),
++      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
++      decoration: BoxDecoration(
++        color: accent.withValues(alpha: .07),
++        border: Border.fromBorderSide(PlanningStyle.border(context)),
++        borderRadius: BorderRadius.circular(12),
++      ),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Expanded(
++            child: Padding(
++              padding: const EdgeInsets.symmetric(vertical: 8),
++              child: Text(
++                quantityError
++                    ? context.l10n.quantityPlanInfeasible
++                    : planningError
++                    ? context.l10n.planInfeasible
++                    : context.l10n.goalsOperationError,
++                style: TextStyle(
++                  color: Theme.of(context).colorScheme.onSurface,
++                  height: 1.5,
++                ),
++              ),
++            ),
++          ),
++          if (onRetry != null)
++            IconButton(
++              tooltip: context.l10n.retry,
++              onPressed: onRetry,
++              icon: Icon(Icons.refresh_rounded, color: accent),
++            ),
++          IconButton(
++            tooltip: context.l10n.dismissNotice,
++            onPressed: onDismiss,
++            icon: Icon(Icons.close_rounded, color: accent),
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 9f0fad6..abf5657 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -1,4 +1,7 @@
+ {
++  "goalsOperationError": "العملية ماكملتش. جرّب تاني.",
++  "dismissNotice": "إخفاء",
++  "quantityPlanInfeasible": "الشغل مش هيلحق يخلص في الميعاد. زوّد الأيام أو الحد اليومي، أو أجّل الموعد.",
+   "appTitle": "Trajectory",
+   "onboardingWelcomeTitle": "مرحبًا بك في Trajectory",
+   "onboardingTrackTitle": "تتبّع تقدّمك",
+@@ -351,7 +354,7 @@
+   "dailyCap": "أقصى وحدات في اليوم المتاح",
+   "dailyCapHint": "اتركه فارغًا أو اكتب 0 بدون حد",
+   "capacityScope": "الحد للهدف ده، مش مجموع حمل كل أهدافك. مفيش هدف بياخد وقت من غيره تلقائيًا. لو الخطة مش بتسع، مدّد الموعد أو قلل الهدف أو غيّر الحد بنفسك.",
+-  "planInfeasible": "الشغل المتبقي مش بيسع الأيام والحد اليومي. راجع الموعد أو الكمية أو الحدود. إنجازك الفعلي محفوظ.",
++  "planInfeasible": "الأيام المختارة مش مناسبة للخطة. اختار أيام تانية أو مدّد الموعد.",
+   "mon": "الاثنين",
+   "tue": "الثلاثاء",
+   "wed": "الأربعاء",
+@@ -389,7 +392,7 @@
+   "skipExtendTitle": "محتاج أيام إضافية",
+   "skipExtendMessage": "الشغل المتبقي مش هيلحق الموعد الحالي. نمد الموعد إلى {date} ونعيد توزيع الخطة؟ الهدف والإنجاز الفعلي مش هيتغيروا. التراجع عن التخطي مش هيرجع الموعد القديم.",
+   "skipExtendConfirm": "مد الموعد وكمل",
+-  "skipPlanHelp": "التخطي بيأجل الإجراء مش بيلغي الكمية. الأهداف الكمية بتتعوض على الأيام المتاحة؛ ولو محتاجة وقت إضافي هتختار تمد الموعد أو تلغي التخطي. العادات بتتخطى المرة دي بس.",
++  "skipPlanHelp": "الشغل اللي بتتخطاه بيتنقل ليوم تاني. العادات بتتخطى المرة دي بس.",
+   "skippedActions": "الإجراءات المتخطاة",
+   "@skipExtendMessage": {
+     "placeholders": {
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 076e94d..08d8dc6 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -1,4 +1,7 @@
+ {
++  "goalsOperationError": "Couldn't complete that. Try again.",
++  "dismissNotice": "Dismiss",
++  "quantityPlanInfeasible": "Work won't finish by the deadline. Add more days, raise the daily limit, or extend the deadline.",
+   "appTitle": "Trajectory",
+   "onboardingWelcomeTitle": "Welcome to Trajectory",
+   "onboardingTrackTitle": "Track Your Progress",
+@@ -365,7 +368,7 @@
+   "dailyCap": "Maximum units per available day",
+   "dailyCapHint": "Leave blank or 0 for no limit",
+   "capacityScope": "This limit belongs to this goal, not your combined workload. No goal takes time from another automatically. If the plan cannot fit, extend its deadline, lower its target, or edit the limit yourself.",
+-  "planInfeasible": "The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.",
++  "planInfeasible": "The selected days don't fit this plan. Choose other days or extend the end date.",
+   "mon": "Mon",
+   "tue": "Tue",
+   "wed": "Wed",
+@@ -403,7 +406,7 @@
+   "skipExtendTitle": "More days needed",
+   "skipExtendMessage": "The remaining work cannot fit before your deadline. Move the deadline to {date} and rebalance the plan? Your target and completed progress stay unchanged. Undo skip will not shorten this confirmed deadline.",
+   "skipExtendConfirm": "Extend and continue",
+-  "skipPlanHelp": "Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.",
++  "skipPlanHelp": "Skipped work moves to another day. Habits skip only this occurrence.",
+   "skippedActions": "Skipped actions",
+   "@skipExtendMessage": {
+     "placeholders": {
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index 78837cf..c663196 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -95,6 +95,24 @@ abstract class AppLocalizations {
+     Locale('en')
+   ];
+ 
++  /// No description provided for @goalsOperationError.
++  ///
++  /// In en, this message translates to:
++  /// **'Couldn\'t complete that. Try again.'**
++  String get goalsOperationError;
++
++  /// No description provided for @dismissNotice.
++  ///
++  /// In en, this message translates to:
++  /// **'Dismiss'**
++  String get dismissNotice;
++
++  /// No description provided for @quantityPlanInfeasible.
++  ///
++  /// In en, this message translates to:
++  /// **'Work won\'t finish by the deadline. Add more days, raise the daily limit, or extend the deadline.'**
++  String get quantityPlanInfeasible;
++
+   /// No description provided for @appTitle.
+   ///
+   /// In en, this message translates to:
+@@ -1364,7 +1382,7 @@ abstract class AppLocalizations {
+   /// No description provided for @planInfeasible.
+   ///
+   /// In en, this message translates to:
+-  /// **'The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.'**
++  /// **'The selected days don\'t fit this plan. Choose other days or extend the end date.'**
+   String get planInfeasible;
+ 
+   /// No description provided for @mon.
+@@ -1592,7 +1610,7 @@ abstract class AppLocalizations {
+   /// No description provided for @skipPlanHelp.
+   ///
+   /// In en, this message translates to:
+-  /// **'Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.'**
++  /// **'Skipped work moves to another day. Habits skip only this occurrence.'**
+   String get skipPlanHelp;
+ 
+   /// No description provided for @skippedActions.
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 3307442..1c4b3d6 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -8,6 +8,15 @@ import 'app_localizations.dart';
+ class AppLocalizationsAr extends AppLocalizations {
+   AppLocalizationsAr([String locale = 'ar']) : super(locale);
+ 
++  @override
++  String get goalsOperationError => 'العملية ماكملتش. جرّب تاني.';
++
++  @override
++  String get dismissNotice => 'إخفاء';
++
++  @override
++  String get quantityPlanInfeasible => 'الشغل مش هيلحق يخلص في الميعاد. زوّد الأيام أو الحد اليومي، أو أجّل الموعد.';
++
+   @override
+   String get appTitle => 'Trajectory';
+ 
+@@ -691,7 +700,7 @@ class AppLocalizationsAr extends AppLocalizations {
+   String get capacityScope => 'الحد للهدف ده، مش مجموع حمل كل أهدافك. مفيش هدف بياخد وقت من غيره تلقائيًا. لو الخطة مش بتسع، مدّد الموعد أو قلل الهدف أو غيّر الحد بنفسك.';
+ 
+   @override
+-  String get planInfeasible => 'الشغل المتبقي مش بيسع الأيام والحد اليومي. راجع الموعد أو الكمية أو الحدود. إنجازك الفعلي محفوظ.';
++  String get planInfeasible => 'الأيام المختارة مش مناسبة للخطة. اختار أيام تانية أو مدّد الموعد.';
+ 
+   @override
+   String get mon => 'الاثنين';
+@@ -807,7 +816,7 @@ class AppLocalizationsAr extends AppLocalizations {
+   String get skipExtendConfirm => 'مد الموعد وكمل';
+ 
+   @override
+-  String get skipPlanHelp => 'التخطي بيأجل الإجراء مش بيلغي الكمية. الأهداف الكمية بتتعوض على الأيام المتاحة؛ ولو محتاجة وقت إضافي هتختار تمد الموعد أو تلغي التخطي. العادات بتتخطى المرة دي بس.';
++  String get skipPlanHelp => 'الشغل اللي بتتخطاه بيتنقل ليوم تاني. العادات بتتخطى المرة دي بس.';
+ 
+   @override
+   String get skippedActions => 'الإجراءات المتخطاة';
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index 78097a5..811926b 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -8,6 +8,15 @@ import 'app_localizations.dart';
+ class AppLocalizationsEn extends AppLocalizations {
+   AppLocalizationsEn([String locale = 'en']) : super(locale);
+ 
++  @override
++  String get goalsOperationError => 'Couldn\'t complete that. Try again.';
++
++  @override
++  String get dismissNotice => 'Dismiss';
++
++  @override
++  String get quantityPlanInfeasible => 'Work won\'t finish by the deadline. Add more days, raise the daily limit, or extend the deadline.';
++
+   @override
+   String get appTitle => 'Trajectory';
+ 
+@@ -688,7 +697,7 @@ class AppLocalizationsEn extends AppLocalizations {
+   String get capacityScope => 'This limit belongs to this goal, not your combined workload. No goal takes time from another automatically. If the plan cannot fit, extend its deadline, lower its target, or edit the limit yourself.';
+ 
+   @override
+-  String get planInfeasible => 'The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.';
++  String get planInfeasible => 'The selected days don\'t fit this plan. Choose other days or extend the end date.';
+ 
+   @override
+   String get mon => 'Mon';
+@@ -804,7 +813,7 @@ class AppLocalizationsEn extends AppLocalizations {
+   String get skipExtendConfirm => 'Extend and continue';
+ 
+   @override
+-  String get skipPlanHelp => 'Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.';
++  String get skipPlanHelp => 'Skipped work moves to another day. Habits skip only this occurrence.';
+ 
+   @override
+   String get skippedActions => 'Skipped actions';
+diff --git a/test/automatic_updates_test.dart b/test/automatic_updates_test.dart
+new file mode 100644
+index 0000000..2908ca5
+--- /dev/null
++++ b/test/automatic_updates_test.dart
+@@ -0,0 +1,105 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_activity_chart.dart';
++import 'daily_actions_widget_test.dart'
++    show InMemoryGoalRepository, InMemoryDailyActionRepository;
++
++void main() {
++  test(
++    'removing a goal clears actions and its planning feedback only',
++    () async {
++      final cubit = DailyActionCubit();
++      addTearDown(cubit.close);
++      cubit.emit(
++        cubit.state.copyWith(
++          infeasibleGoalIds: {'gone', 'kept'},
++          shortfalls: const {
++            'gone': PlanShortfall(goalId: 'gone', unplacedAmount: 1),
++            'kept': PlanShortfall(goalId: 'kept', unplacedAmount: 2),
++          },
++          scheduleConflicts: const [
++            ScheduleConflict(
++              goalId: 'gone',
++              goalTitle: 'Gone',
++              unplacedUnits: 1,
++              missingMinutes: 10,
++              competingGoalTitles: [],
++            ),
++          ],
++        ),
++      );
++      cubit.removeGoal('gone');
++      expect(cubit.state.infeasibleGoalIds, {'kept'});
++      expect(cubit.state.shortfalls.keys, ['kept']);
++      expect(cubit.state.scheduleConflicts, isEmpty);
++    },
++  );
++
++  testWidgets('detail activity updates on action-only state changes', (
++    tester,
++  ) async {
++    tester.view.physicalSize = const Size(420, 1800);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final n = DateTime.now();
++    final today = DateTime.utc(n.year, n.month, n.day);
++    final g = Goal(
++      id: 'g',
++      title: 'Read',
++      type: GoalType.quantitative,
++      startDate: today,
++      deadline: today.add(const Duration(days: 2)),
++      targetValue: 9,
++      unit: 'pages',
++    );
++    final gr = InMemoryGoalRepository()..goals.add(g);
++    final ar = InMemoryDailyActionRepository(gr);
++    final gc = GoalCubit(repository: gr, actionRepository: ar);
++    final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++    addTearDown(gc.close);
++    addTearDown(ac.close);
++    await gc.loadGoals();
++    await tester.pumpWidget(
++      MaterialApp(
++        localizationsDelegates: appLocalizationsDelegates,
++        home: MultiBlocProvider(
++          providers: [
++            BlocProvider.value(value: gc),
++            BlocProvider.value(value: ac),
++          ],
++          child: const GoalsDetailsBody(goalId: 'g'),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++    expect(find.byType(GoalActivityChart), findsNothing);
++    // Only the action repository and DailyActionCubit change. A goal row
++    // need not change when its plan is moved or restored.
++    await ar.save(
++      DailyAction(
++        id: 'a',
++        goalId: 'g',
++        actionDate: today,
++        plannedValue: 3,
++        unit: 'pages',
++      ),
++    );
++    ac.emit(
++      ac.state.copyWith(
++        status: DailyActionStatusState.loaded,
++        actions: await ar.getForDate(today),
++      ),
++    );
++    await tester.pumpAndSettle();
++    expect(find.byType(GoalActivityChart), findsOneWidget);
++    expect(gc.state.goals.single.currentValue, 0);
++  });
++}
+diff --git a/test/goal_completion_dialog_test.dart b/test/goal_completion_dialog_test.dart
+index 8f345c7..d8e16df 100644
+--- a/test/goal_completion_dialog_test.dart
++++ b/test/goal_completion_dialog_test.dart
+@@ -11,6 +11,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_completion_listener.dart';
+ import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
+ 
+ class _FakeGoalRepository implements GoalRepository {
+   _FakeGoalRepository(this.goals);
+@@ -134,6 +135,12 @@ void main() {
+     final (gc, ac, _) = cubits(repo);
+     addTearDown(gc.close);
+     addTearDown(ac.close);
++    ac.emit(ac.state.copyWith(
++      actions: [DailyAction(id: 'old', goalId: 'g', actionDate: today,
++        plannedValue: 1, unit: 'pages')],
++      infeasibleGoalIds: {'g'},
++      shortfalls: const {'g': PlanShortfall(goalId: 'g', unplacedAmount: 1)},
++    ));
+     await gc.loadGoals();
+     await pump(tester, gc: gc, ac: ac);
+ 
+@@ -152,6 +159,9 @@ void main() {
+     await tester.pump(const Duration(milliseconds: 500));
+     expect(repo.goals, isEmpty);
+     expect(gc.state.goals, isEmpty);
++    expect(ac.state.actions, isEmpty);
++    expect(ac.state.shortfalls, isEmpty);
++    expect(ac.state.infeasibleGoalIds, isEmpty);
+     expect(tester.takeException(), isNull);
+   });
+ 
+diff --git a/test/goals_error_notice_test.dart b/test/goals_error_notice_test.dart
+new file mode 100644
+index 0000000..8ef9cd2
+--- /dev/null
++++ b/test/goals_error_notice_test.dart
+@@ -0,0 +1,148 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_body.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/l10n/app_localizations.dart';
++import 'daily_actions_widget_test.dart'
++    show InMemoryGoalRepository, InMemoryDailyActionRepository;
++
++void main() {
++  for (final lang in ['en', 'ar']) {
++    testWidgets(
++      'retains data through error, filter, refresh and dismiss ($lang)',
++      (tester) async {
++        tester.view.physicalSize = const Size(320, 700);
++        tester.view.devicePixelRatio = 1;
++        addTearDown(tester.view.reset);
++        final gr = InMemoryGoalRepository();
++        final ar = InMemoryDailyActionRepository(gr);
++        final gc = GoalCubit(repository: gr, actionRepository: ar);
++        final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++        addTearDown(gc.close);
++        addTearDown(ac.close);
++        final n = DateTime.now();
++        final today = DateTime.utc(n.year, n.month, n.day);
++        gr.goals.add(
++          Goal(
++            id: 'g',
++            title: 'Course',
++            type: GoalType.quantitative,
++            startDate: today,
++            deadline: today.add(const Duration(days: 10)),
++            targetValue: 10,
++            unit: 'lessons',
++          ),
++        );
++        await gc.loadGoals();
++        gc.emit(
++          gc.state.copyWith(
++            status: GoalStatusState.failure,
++            errorMessage: 'Sensitive database implementation detail',
++          ),
++        );
++        await tester.pumpWidget(
++          MaterialApp(
++            locale: Locale(lang),
++            supportedLocales: AppLocalizations.supportedLocales,
++            localizationsDelegates: appLocalizationsDelegates,
++            home: MultiBlocProvider(
++              providers: [
++                BlocProvider.value(value: gc),
++                BlocProvider.value(value: ac),
++              ],
++              child: const Scaffold(body: GoalsBody()),
++            ),
++          ),
++        );
++        await tester.pump();
++        expect(find.byKey(const ValueKey('goal-card-g')), findsOneWidget);
++        expect(find.textContaining('Sensitive database'), findsNothing);
++        expect(
++          find.text(
++            lang == 'ar'
++                ? 'العملية ماكملتش. جرّب تاني.'
++                : "Couldn't complete that. Try again.",
++          ),
++          findsOneWidget,
++        );
++        gc.selectFilter(1);
++        await tester.pump();
++        expect(find.byKey(const ValueKey('goal-card-g')), findsOneWidget);
++        await tester.tap(find.byTooltip(lang == 'ar' ? 'إخفاء' : 'Dismiss'));
++        await tester.pump();
++        expect(gc.state.errorMessage, isNull);
++        expect(find.byKey(const ValueKey('goal-card-g')), findsOneWidget);
++        gc.emit(gc.state.copyWith(status: GoalStatusState.loading));
++        await tester.pump();
++        expect(find.byKey(const ValueKey('goal-card-g')), findsOneWidget);
++        expect(find.byType(CircularProgressIndicator), findsNothing);
++        gc.emit(
++          gc.state.copyWith(
++            status: GoalStatusState.failure,
++            errorMessage: 'planInfeasible:quantitative',
++          ),
++        );
++        await tester.pump();
++        expect(
++          find.byTooltip(lang == 'ar' ? 'إعادة المحاولة' : 'Retry'),
++          findsNothing,
++        );
++        await gc.loadGoals();
++        await tester.pumpAndSettle();
++        expect(gc.state.status, GoalStatusState.loaded);
++        expect(gc.state.errorMessage, isNull);
++        expect(gr.goals.single.dailyCap, isNull);
++        expect(find.byKey(const ValueKey('goal-card-g')), findsOneWidget);
++        expect(tester.takeException(), isNull);
++      },
++    );
++
++    testWidgets('empty load failure can retry without restarting ($lang)', (
++      tester,
++    ) async {
++      final gr = InMemoryGoalRepository();
++      final ar = InMemoryDailyActionRepository(gr);
++      final gc = GoalCubit(repository: gr, actionRepository: ar);
++      final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++      addTearDown(gc.close);
++      addTearDown(ac.close);
++      gc.emit(
++        gc.state.copyWith(
++          status: GoalStatusState.failure,
++          errorMessage: 'Database failed',
++        ),
++      );
++      await tester.pumpWidget(
++        MaterialApp(
++          locale: Locale(lang),
++          supportedLocales: AppLocalizations.supportedLocales,
++          localizationsDelegates: appLocalizationsDelegates,
++          home: MultiBlocProvider(
++            providers: [
++              BlocProvider.value(value: gc),
++              BlocProvider.value(value: ac),
++            ],
++            child: const Scaffold(body: GoalsBody()),
++          ),
++        ),
++      );
++      await tester.pump();
++      expect(
++        find.byTooltip(lang == 'ar' ? 'إعادة المحاولة' : 'Retry'),
++        findsOneWidget,
++      );
++      await tester.tap(
++        find.byTooltip(lang == 'ar' ? 'إعادة المحاولة' : 'Retry'),
++      );
++      await tester.pumpAndSettle();
++      expect(gc.state.status, GoalStatusState.loaded);
++      expect(gc.state.errorMessage, isNull);
++      expect(tester.takeException(), isNull);
++    });
++  }
++}
+diff --git a/test/goals_failure_preserves_data_test.dart b/test/goals_failure_preserves_data_test.dart
+new file mode 100644
+index 0000000..e592e05
+--- /dev/null
++++ b/test/goals_failure_preserves_data_test.dart
+@@ -0,0 +1,108 @@
++import 'dart:io';
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_body.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++
++void main() {
++  testWidgets('a rejected plan edit keeps saved goals visible', (tester) async {
++    SharedPreferences.setMockInitialValues({});
++    tester.view.physicalSize = const Size(540, 1200);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final n = DateTime.now();
++    final today = DateTime.utc(n.year, n.month, n.day);
++    final db = GoalDatabase(
++      databasePath:
++          '${Directory.systemTemp.path}/goals-failure-${n.microsecondsSinceEpoch}.db',
++    );
++    final gr = SqliteGoalRepository(database: db);
++    final ar = SqliteDailyActionRepository(database: db);
++    final gc = GoalCubit(repository: gr, actionRepository: ar);
++    final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++    final first = Goal(
++      id: 'g1',
++      title: 'Course one',
++      type: GoalType.quantitative,
++      startDate: today,
++      deadline: today.add(const Duration(days: 1)),
++      targetValue: 10,
++      unit: 'lessons',
++    );
++    await tester.runAsync(() async {
++      await gc.addGoal(first);
++      await gc.addGoal(
++        Goal(
++          id: 'g2',
++          title: 'Course two',
++          type: GoalType.quantitative,
++          startDate: today,
++          deadline: today.add(const Duration(days: 1)),
++          targetValue: 10,
++          unit: 'lessons',
++        ),
++      );
++      await gc.updateGoal(first.copyWith(dailyCap: 2));
++    });
++    expect(gc.state.status, GoalStatusState.failure);
++    expect(gc.state.errorMessage, contains('planInfeasible:quantitative'));
++    expect(gc.state.goals, hasLength(2));
++    await tester.runAsync(() async {
++      final habit = Goal(
++        id: 'habit',
++        title: 'Gym',
++        type: GoalType.recurring,
++        startDate: today,
++        endDate: today,
++        frequency: 1,
++        period: GoalPeriod.weekly,
++        availableWeekdays: [(today.weekday % 7) + 1],
++      );
++      await gc.addGoal(habit);
++      expect(gc.state.errorMessage, contains('planInfeasible'));
++      expect(gc.state.errorMessage, isNot(contains('quantitative')));
++      expect(await gr.getGoals(), hasLength(2));
++      await gc.updateGoal(first.copyWith(dailyCap: 2));
++      expect(gc.state.errorMessage, contains('planInfeasible:quantitative'));
++    });
++    await tester.pumpWidget(
++      MaterialApp(
++        localizationsDelegates: appLocalizationsDelegates,
++        home: MultiBlocProvider(
++          providers: [
++            BlocProvider.value(value: gc),
++            BlocProvider.value(value: ac),
++          ],
++          child: const Scaffold(body: GoalsBody()),
++        ),
++      ),
++    );
++    await tester.pump();
++    expect(find.textContaining("Work won't finish"), findsOneWidget);
++    expect(find.byKey(const ValueKey('goal-card-g1')), findsOneWidget);
++    expect(find.byKey(const ValueKey('goal-card-g2')), findsOneWidget);
++    await tester.runAsync(() async {
++      expect(await gr.getGoals(), hasLength(2));
++      await gc.loadGoals();
++    });
++    await tester.pump();
++    expect(gc.state.errorMessage, isNull);
++    expect(find.byKey(const ValueKey('goal-card-g1')), findsOneWidget);
++    expect(find.byKey(const ValueKey('goal-card-g2')), findsOneWidget);
++    expect(tester.takeException(), isNull);
++    await tester.runAsync(() async {
++      await gc.close();
++      await ac.close();
++      await db.close();
++    });
++  });
++}

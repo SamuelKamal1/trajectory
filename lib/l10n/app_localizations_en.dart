@@ -9,6 +9,15 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get goalsOperationError => 'Couldn\'t complete that. Try again.';
+
+  @override
+  String get dismissNotice => 'Dismiss';
+
+  @override
+  String get quantityPlanInfeasible => 'Work won\'t finish by the deadline. Add more days, raise the daily limit, or extend the deadline.';
+
+  @override
   String get appTitle => 'Trajectory';
 
   @override
@@ -688,7 +697,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get capacityScope => 'This limit belongs to this goal, not your combined workload. No goal takes time from another automatically. If the plan cannot fit, extend its deadline, lower its target, or edit the limit yourself.';
 
   @override
-  String get planInfeasible => 'The remaining work does not fit the selected days and daily limit. Review the deadline, target or limits. Your completed progress is kept.';
+  String get planInfeasible => 'The selected days don\'t fit this plan. Choose other days or extend the end date.';
 
   @override
   String get mon => 'Mon';
@@ -804,7 +813,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skipExtendConfirm => 'Extend and continue';
 
   @override
-  String get skipPlanHelp => 'Skip postpones this action, not your target. Quantity goals rebalance over the remaining eligible days; if more days are needed, you choose whether to extend the deadline. Habits skip just this occurrence.';
+  String get skipPlanHelp => 'Skipped work moves to another day. Habits skip only this occurrence.';
 
   @override
   String get skippedActions => 'Skipped actions';
