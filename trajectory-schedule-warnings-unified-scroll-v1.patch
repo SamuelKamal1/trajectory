@@ -1,0 +1,1271 @@
+diff --git a/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart b/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart
+index b4704eb..7cabb9b 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart
+@@ -3,6 +3,7 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/core/utils/quantity_display.dart';
+ import 'package:trajectory/core/widgets/planning_style.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
+ 
+ /// Days in [from]..[to] (inclusive calendar days) the goal can be worked
+ /// on: every day, or only [availableWeekdays] when the goal limits them.
+@@ -65,20 +66,103 @@ List<({Goal goal, double behind})> behindScheduleGoals(
+   return result;
+ }
+ 
+-/// "You fell behind" indicator for quantitative goals on the Today
+-/// screen. Missed work for these goals is replanned forward instantly
+-/// (old rows become 'rescheduled'), so it never appears in the overdue
+-/// section; this notice is the visible signal. Same treatment as
+-/// PlanningNotice, in the orange of the overdue section heading.
++/// The planner reports capacity gaps separately from the visible action window,
++/// which usually ends today. Never infer full-plan coverage from those rows.
++List<({Goal goal, double behind, bool expired})> scheduleWarnings(
++  List<Goal> goals,
++  DateTime now,
++  DailyActionState plan, {
++  bool expiredOnly = false,
++}) {
++  final today = DateTime(now.year, now.month, now.day);
++  final uncovered = <String>{
++    ...plan.infeasibleGoalIds,
++    for (final conflict in plan.scheduleConflicts) conflict.goalId,
++  };
++  final pace = {
++    for (final item in behindScheduleGoals(goals, now))
++      item.goal.id: item.behind,
++  };
++  final warnings = <({Goal goal, double behind, bool expired})>[];
++  for (final goal in goals) {
++    if (goal.type != GoalType.quantitative ||
++        goal.status != GoalStatus.active ||
++        goal.needsReview ||
++        goal.deadline == null ||
++        goal.unit == null ||
++        goal.targetValue == null ||
++        goal.targetValue! <= 0 ||
++        goal.targetValue! - goal.currentValue <= 0.001 ||
++        plan.shortfalls.containsKey(goal.id)) {
++      continue;
++    }
++    final deadline = goal.deadline!;
++    final expired = DateTime(
++      deadline.year,
++      deadline.month,
++      deadline.day,
++    ).isBefore(today);
++    if (expired) {
++      warnings.add((
++        goal: goal,
++        behind: goal.targetValue! - goal.currentValue,
++        expired: true,
++      ));
++    } else if (!expiredOnly &&
++        plan.status == DailyActionStatusState.loaded &&
++        uncovered.contains(goal.id) &&
++        pace.containsKey(goal.id)) {
++      warnings.add((goal: goal, behind: pace[goal.id]!, expired: false));
++    }
++  }
++  return warnings;
++}
++
++/// Only actionable schedule warnings: expired work, or a planner gap not
++/// already explained by the goal's shortfall card. Replanning alone is not
++/// a warning. Expired work remains visible even when no action rows exist.
+ class BehindScheduleNotice extends StatelessWidget {
+-  const BehindScheduleNotice({super.key, required this.goals});
++  const BehindScheduleNotice({
++    super.key,
++    required this.goals,
++    required this.plan,
++    this.expiredOnly = false,
++  });
+ 
+   final List<Goal> goals;
++  final DailyActionState plan;
++  final bool expiredOnly;
++
++  @override
++  Widget build(BuildContext context) {
++    final warnings = scheduleWarnings(
++      goals,
++      DateTime.now(),
++      plan,
++      expiredOnly: expiredOnly,
++    );
++    return Column(
++      mainAxisSize: MainAxisSize.min,
++      children: [
++        for (final expired in [true, false])
++          if (warnings.any((item) => item.expired == expired))
++            _SchedulePanel(
++              expired: expired,
++              items: warnings.where((item) => item.expired == expired).toList(),
++            ),
++      ],
++    );
++  }
++}
++
++class _SchedulePanel extends StatelessWidget {
++  const _SchedulePanel({required this.expired, required this.items});
++
++  final bool expired;
++  final List<({Goal goal, double behind, bool expired})> items;
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final behind = behindScheduleGoals(goals, DateTime.now());
+-    if (behind.isEmpty) return const SizedBox.shrink();
+     final accent = Theme.of(context).brightness == Brightness.light
+         ? Colors.orange.shade800
+         : Colors.orange.shade300;
+@@ -101,20 +185,24 @@ class BehindScheduleNotice extends StatelessWidget {
+               crossAxisAlignment: CrossAxisAlignment.start,
+               children: [
+                 Text(
+-                  context.l10n.behindScheduleTitle,
++                  expired
++                      ? context.l10n.scheduleExpiredTitle
++                      : context.l10n.scheduleUncoveredTitle,
+                   style: TextStyle(color: accent, fontWeight: FontWeight.w600),
+                 ),
+                 const SizedBox(height: 6),
+-                for (final item in behind)
++                for (final item in items)
+                   Text(
+-                    context.l10n.behindScheduleLine(
+-                      item.goal.title,
+-                      quantityDisplay(
+-                        context,
+-                        item.behind,
+-                        item.goal.unit!,
+-                      ),
+-                    ),
++                    expired
++                        ? context.l10n.scheduleExpiredLine(
++                            item.goal.title,
++                            quantityDisplay(
++                              context,
++                              item.behind,
++                              item.goal.unit!,
++                            ),
++                          )
++                        : context.l10n.scheduleUncoveredLine(item.goal.title),
+                     style: TextStyle(
+                       color: Theme.of(context).colorScheme.onSurface,
+                       height: 1.5,
+@@ -122,7 +210,9 @@ class BehindScheduleNotice extends StatelessWidget {
+                   ),
+                 const SizedBox(height: 6),
+                 Text(
+-                  context.l10n.behindScheduleFooter,
++                  expired
++                      ? context.l10n.scheduleExpiredFooter
++                      : context.l10n.scheduleUncoveredFooter,
+                   style: TextStyle(
+                     color: Theme.of(context).colorScheme.onSurfaceVariant,
+                     height: 1.5,
+diff --git a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+index 8023238..ea18cee 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+@@ -26,210 +26,193 @@ class DailyActionsBody extends StatelessWidget {
+     return SafeArea(
+       child: Padding(
+         padding: padding,
+-        child: Column(
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: [
+-            const DailyActionsHeader(),
+-            const SizedBox(height: 20),
+-            BlocBuilder<DailyActionCubit, DailyActionState>(
+-              builder: (context, state) {
+-                return Column(
+-                  children: [
+-                    _ActionSummary(state: state),
+-                    const GoalShortfallList(),
+-                    if (state.unfixableGoalIds.isNotEmpty)
+-                      PlanningNotice(message: context.l10n.planInfeasible),
+-                  ],
+-                );
+-              },
+-            ),
+-            const SizedBox(height: 8),
+-            Text(context.l10n.skipPlanHelp, style: Styles.textStyle12(context)),
+-            const SizedBox(height: 12),
+-            Expanded(
+-              child: BlocBuilder<DailyActionCubit, DailyActionState>(
+-                builder: (context, state) {
+-                  if (state.isLoading && state.actions.isEmpty) {
+-                    return Center(
+-                      child: SizedBox(
+-                        width: 42,
+-                        height: 42,
+-                        child: CircularProgressIndicator(
+-                          strokeWidth: 4,
+-                          strokeCap: StrokeCap.round,
+-                          color: primaryColor,
+-                          backgroundColor: primaryColor.withValues(alpha: 0.15),
+-                        ),
+-                      ),
+-                    );
+-                  }
+-                  if (state.status == DailyActionStatusState.failure &&
+-                      state.actions.isEmpty) {
+-                    return _ErrorState(
+-                      message:
+-                          state.errorMessage ?? 'Unable to load daily actions.',
+-                      onRetry: context.read<DailyActionCubit>().loadToday,
+-                    );
+-                  }
+-                  if (state.actions.isEmpty) {
+-                    return const SingleChildScrollView(
+-                      child: Column(children: [WorkloadPanel(), _EmptyState()]),
+-                    );
+-                  }
++        child: BlocBuilder<DailyActionCubit, DailyActionState>(
++          builder: (context, state) {
++            final today = _calendarDate(DateTime.now());
++            final overdue = state.actions
++                .where(
++                  (action) =>
++                      action.actionDate.isBefore(today) &&
++                      (action.status == DailyActionStatus.planned ||
++                          action.status == DailyActionStatus.missed),
++                )
++                .toList();
++            final todayActions = state.actions
++                .where(
++                  (action) =>
++                      !action.actionDate.isBefore(today) &&
++                      (action.status == DailyActionStatus.planned ||
++                          action.status == DailyActionStatus.missed),
++                )
++                .toList();
++            // Today's skips stay one tap away for undo; older ones
++            // were already rescheduled and remain in the goal's
++            // history, so listing them here reads as pending work.
++            final skipped = state.actions
++                .where(
++                  (a) =>
++                      a.status == DailyActionStatus.skipped &&
++                      a.actionDate == today,
++                )
++                .toList();
++            final goals = context.read<GoalCubit>().state.goals;
+ 
+-                  final today = _calendarDate(DateTime.now());
+-                  final overdue = state.actions
+-                      .where(
+-                        (action) =>
+-                            action.actionDate.isBefore(today) &&
+-                            (action.status == DailyActionStatus.planned ||
+-                                action.status == DailyActionStatus.missed),
+-                      )
+-                      .toList();
+-                  final todayActions = state.actions
+-                      .where(
+-                        (action) =>
+-                            !action.actionDate.isBefore(today) &&
+-                            (action.status == DailyActionStatus.planned ||
+-                                action.status == DailyActionStatus.missed),
+-                      )
+-                      .toList();
+-                  // Today's skips stay one tap away for undo; older ones
+-                  // were already rescheduled and remain in the goal's
+-                  // history, so listing them here reads as pending work.
+-                  final skipped = state.actions
+-                      .where(
+-                        (a) =>
+-                            a.status == DailyActionStatus.skipped &&
+-                            a.actionDate == today,
+-                      )
+-                      .toList();
+-                  final goals = context.read<GoalCubit>().state.goals;
+-
+-                  int priorityFor(String id) =>
+-                      goals.where((g) => g.id == id).firstOrNull?.priority ?? 0;
+-                  todayActions.sort(
+-                    (a, b) =>
+-                        priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
+-                  );
+-                  overdue.sort(
+-                    (a, b) =>
+-                        priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
+-                  );
+-                  return RefreshIndicator(
++            int priorityFor(String id) =>
++                goals.where((g) => g.id == id).firstOrNull?.priority ?? 0;
++            todayActions.sort(
++              (a, b) => priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
++            );
++            overdue.sort(
++              (a, b) => priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
++            );
++            return Column(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: [
++                const DailyActionsHeader(),
++                const SizedBox(height: 20),
++                _ActionSummary(state: state),
++                const SizedBox(height: 8),
++                Expanded(
++                  child: RefreshIndicator(
+                     onRefresh: context.read<DailyActionCubit>().loadToday,
+                     child: ListView(
+                       physics: const AlwaysScrollableScrollPhysics(),
+                       children: [
++                        const GoalShortfallList(),
++                        if (state.unfixableGoalIds.isNotEmpty)
++                          PlanningNotice(message: context.l10n.planInfeasible),
++                        Text(
++                          context.l10n.skipPlanHelp,
++                          style: Styles.textStyle12(context),
++                        ),
++                        const SizedBox(height: 12),
+                         const WorkloadPanel(),
+                         BehindScheduleNotice(
+                           goals: context.watch<GoalCubit>().state.goals,
++                          plan: state,
+                         ),
+-                        if (overdue.isNotEmpty) ...[
+-                          _SectionHeading(
+-                            title: context.l10n.overdue,
+-                            count: overdue.length,
+-                            color: Colors.orange.shade800,
+-                          ),
+-                          ...overdue.map(
+-                            (action) => _DailyActionTile(
+-                              action: action,
+-                              goal: _goalForAction(goals, action),
+-                              isOverdue: true,
++                        if (state.isLoading && state.actions.isEmpty)
++                          const Padding(
++                            padding: EdgeInsets.all(24),
++                            child: Center(child: CircularProgressIndicator()),
++                          )
++                        else if (state.status ==
++                                DailyActionStatusState.failure &&
++                            state.actions.isEmpty)
++                          _ErrorState(
++                            message:
++                                state.errorMessage ??
++                                'Unable to load daily actions.',
++                            onRetry: context.read<DailyActionCubit>().loadToday,
++                          )
++                        else if (state.actions.isEmpty)
++                          const _EmptyState()
++                        else ...[
++                          if (overdue.isNotEmpty) ...[
++                            _SectionHeading(
++                              title: context.l10n.overdue,
++                              count: overdue.length,
++                              color: Colors.orange.shade800,
+                             ),
+-                          ),
+-                          const SizedBox(height: 8),
+-                        ],
+-                        if (state.hasOlderOverdue)
+-                          Center(
+-                            child: TextButton.icon(
+-                              onPressed: context
+-                                  .read<DailyActionCubit>()
+-                                  .loadOlderOverdue,
+-                              icon: Icon(
+-                                Icons.history_rounded,
+-                                color: Colors.orange.shade800,
++                            ...overdue.map(
++                              (action) => _DailyActionTile(
++                                action: action,
++                                goal: _goalForAction(goals, action),
++                                isOverdue: true,
+                               ),
+-                              label: Text(
+-                                context.l10n.showOlderOverdue,
+-                                style: Styles.textStyle14(
+-                                  context,
+-                                ).copyWith(color: Colors.orange.shade800),
++                            ),
++                            const SizedBox(height: 8),
++                          ],
++                          if (state.hasOlderOverdue)
++                            Center(
++                              child: TextButton.icon(
++                                onPressed: context
++                                    .read<DailyActionCubit>()
++                                    .loadOlderOverdue,
++                                icon: Icon(
++                                  Icons.history_rounded,
++                                  color: Colors.orange.shade800,
++                                ),
++                                label: Text(
++                                  context.l10n.showOlderOverdue,
++                                  style: Styles.textStyle14(
++                                    context,
++                                  ).copyWith(color: Colors.orange.shade800),
++                                ),
+                               ),
+                             ),
+-                          ),
+-                        if (skipped.isNotEmpty)
+-                          ExpansionTile(
+-                            shape: const Border(),
+-                            collapsedShape: const Border(),
+-                            title: Text(context.l10n.skippedActions),
+-                            children: skipped
+-                                .map(
+-                                  (a) {
+-                                    final goal = _goalForAction(goals, a);
+-                                    // Skip history on a goal that is no longer
+-                                    // active cannot be restored; offer undo
+-                                    // only while replanning is possible.
+-                                    final canUndo =
+-                                        goal != null &&
+-                                        goal.status == GoalStatus.active &&
+-                                        !goal.needsReview;
+-                                    return ListTile(
+-                                      title: Text(
+-                                        goal?.title ?? context.l10n.goalAction,
+-                                      ),
+-                                      subtitle: Text(
+-                                        '${quantityDisplay(context, a.plannedValue, a.unit)} • ${MaterialLocalizations.of(context).formatShortDate(a.actionDate)}',
+-                                      ),
+-                                      trailing: canUndo
+-                                          ? TextButton(
+-                                              style: TextButton.styleFrom(foregroundColor: PlanningStyle.accent(context)),
+-                                              onPressed: () => changeActionSkip(
+-                                                context,
+-                                                a,
+-                                                undo: true,
+-                                              ),
+-                                              child: Text(context.l10n.undoSkip),
+-                                            )
+-                                          : null,
+-                                    );
+-                                  },
+-                                )
+-                                .toList(),
+-                          ),
+-                        _SectionHeading(
+-                          title: context.l10n.today,
+-                          count: todayActions.length,
+-                          color: Theme.of(context).colorScheme.onSurface,
+-                        ),
+-                        if (todayActions.isEmpty)
+-                          Padding(
+-                            padding: const EdgeInsets.symmetric(vertical: 24),
+-                            child: Text(context.l10n.noActionsToday),
+-                          )
+-                        else
+-                          ...todayActions.map(
+-                            (action) => _DailyActionTile(
+-                              action: action,
+-                              goal: _goalForAction(goals, action),
+-                              position:
+-                                  todayActions
+-                                      .where((a) => a.goalId == action.goalId)
+-                                      .toList()
+-                                      .indexWhere((a) => a.id == action.id) +
+-                                  1,
+-                              total: todayActions
+-                                  .where((a) => a.goalId == action.goalId)
+-                                  .length,
++                          if (skipped.isNotEmpty)
++                            ExpansionTile(
++                              shape: const Border(),
++                              collapsedShape: const Border(),
++                              title: Text(context.l10n.skippedActions),
++                              children: skipped.map((a) {
++                                final goal = _goalForAction(goals, a);
++                                // Skip history on a goal that is no longer
++                                // active cannot be restored; offer undo
++                                // only while replanning is possible.
++                                final canUndo =
++                                    goal != null &&
++                                    goal.status == GoalStatus.active &&
++                                    !goal.needsReview;
++                                return ListTile(
++                                  title: Text(
++                                    goal?.title ?? context.l10n.goalAction,
++                                  ),
++                                  subtitle: Text(
++                                    '${quantityDisplay(context, a.plannedValue, a.unit)} • ${MaterialLocalizations.of(context).formatShortDate(a.actionDate)}',
++                                  ),
++                                  trailing: canUndo
++                                      ? TextButton(
++                                          style: TextButton.styleFrom(
++                                            foregroundColor:
++                                                PlanningStyle.accent(context),
++                                          ),
++                                          onPressed: () => changeActionSkip(
++                                            context,
++                                            a,
++                                            undo: true,
++                                          ),
++                                          child: Text(context.l10n.undoSkip),
++                                        )
++                                      : null,
++                                );
++                              }).toList(),
+                             ),
++                          _SectionHeading(
++                            title: context.l10n.today,
++                            count: todayActions.length,
++                            color: Theme.of(context).colorScheme.onSurface,
+                           ),
++                          if (todayActions.isEmpty)
++                            Padding(
++                              padding: const EdgeInsets.symmetric(vertical: 24),
++                              child: Text(context.l10n.noActionsToday),
++                            )
++                          else
++                            ...todayActions.map(
++                              (action) => _DailyActionTile(
++                                action: action,
++                                goal: _goalForAction(goals, action),
++                                position:
++                                    todayActions
++                                        .where((a) => a.goalId == action.goalId)
++                                        .toList()
++                                        .indexWhere((a) => a.id == action.id) +
++                                    1,
++                                total: todayActions
++                                    .where((a) => a.goalId == action.goalId)
++                                    .length,
++                              ),
++                            ),
++                        ],
+                       ],
+                     ),
+-                  );
+-                },
+-              ),
+-            ),
+-          ],
++                  ),
++                ),
++              ],
++            );
++          },
+         ),
+       ),
+     );
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+index b60384c..03a185e 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+@@ -1,3 +1,4 @@
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
+ import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
+ import 'package:trajectory/core/widgets/planning_notice.dart';
+ import 'package:trajectory/core/utils/quantity_display.dart';
+@@ -92,6 +93,11 @@ class GoalsDetailsBody extends StatelessWidget {
+                                         shortfall: shortfall,
+                                         showTitle: false,
+                                       ),
++                                    BehindScheduleNotice(
++                                      goals: [currentGoal],
++                                      plan: actionState,
++                                      expiredOnly: true,
++                                    ),
+                                     _TodayGoalActions(
+                                       goal: currentGoal,
+                                       actions: actionState.actions,
+@@ -103,15 +109,21 @@ class GoalsDetailsBody extends StatelessWidget {
+                               },
+                             ),
+                             const SizedBox(height: 20),
+-                            Padding(
+-                              padding: const EdgeInsets.only(bottom: 16),
+-                              child: Text(
+-                                currentGoal.type == GoalType.quantitative
+-                                    ? '${currentGoal.dailyCap != null || currentGoal.availableWeekdays.isNotEmpty ? context.l10n.capacityScope : context.l10n.planningLimits} ${context.l10n.rescheduledWork}'
+-                                    : context.l10n.recurringScheduleNote,
+-                                style: Styles.textStyle12(context),
++                            if (scheduleWarnings(
++                              [currentGoal],
++                              DateTime.now(),
++                              context.watch<DailyActionCubit>().state,
++                              expiredOnly: true,
++                            ).isEmpty)
++                              Padding(
++                                padding: const EdgeInsets.only(bottom: 16),
++                                child: Text(
++                                  currentGoal.type == GoalType.quantitative
++                                      ? '${currentGoal.dailyCap != null || currentGoal.availableWeekdays.isNotEmpty ? context.l10n.capacityScope : context.l10n.planningLimits} ${context.l10n.rescheduledWork}'
++                                      : context.l10n.recurringScheduleNote,
++                                  style: Styles.textStyle12(context),
++                                ),
+                               ),
+-                            ),
+                             DetailsHeader(
+                               icon: Icons.info_outline_rounded,
+                               title: context.l10n.goalDetails,
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 3daca0c..9f0fad6 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -5,6 +5,29 @@
+   "onboardingAchieveTitle": "حقّق أهدافك",
+   "next": "التالي",
+   "back": "رجوع",
++  "scheduleExpiredTitle": "الموعد النهائي فات",
++  "scheduleExpiredLine": "{goal}: فاضل {amount}",
++  "@scheduleExpiredLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      },
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "scheduleExpiredFooter": "مدّد الموعد عشان تعمل خطة جديدة، أو حدّث تقدّمك لو خلّصت.",
++  "scheduleUncoveredTitle": "الخطة محتاجة تعديل",
++  "scheduleUncoveredLine": "{goal}: الخطة الحالية مش مغطية كل اللي فاضل قبل الموعد.",
++  "@scheduleUncoveredLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      }
++    }
++  },
++  "scheduleUncoveredFooter": "راجع الموعد أو الحد اليومي أو الوقت المتاح.",
+   "behindScheduleTitle": "متأخر عن الجدول",
+   "behindScheduleLine": "{goal}: كان المفروض يتخلص {amount} لحد النهاردة",
+   "@behindScheduleLine": {
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 2ca323b..076e94d 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -5,6 +5,29 @@
+   "onboardingAchieveTitle": "Achieve Your Goals",
+   "next": "Next",
+   "back": "Back",
++  "scheduleExpiredTitle": "Deadline passed",
++  "scheduleExpiredLine": "{goal}: {amount} left",
++  "@scheduleExpiredLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      },
++      "amount": {
++        "type": "String"
++      }
++    }
++  },
++  "scheduleExpiredFooter": "Extend the deadline to make a new plan, or update your progress if you have finished.",
++  "scheduleUncoveredTitle": "Plan needs attention",
++  "scheduleUncoveredLine": "{goal}: the current plan cannot fit all remaining work before the deadline.",
++  "@scheduleUncoveredLine": {
++    "placeholders": {
++      "goal": {
++        "type": "String"
++      }
++    }
++  },
++  "scheduleUncoveredFooter": "Review the deadline, daily limit or time budget.",
+   "behindScheduleTitle": "Behind schedule",
+   "behindScheduleLine": "{goal}: {amount} should have been done by today",
+   "@behindScheduleLine": {
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index 8fa5629..78837cf 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -131,6 +131,42 @@ abstract class AppLocalizations {
+   /// **'Back'**
+   String get back;
+ 
++  /// No description provided for @scheduleExpiredTitle.
++  ///
++  /// In en, this message translates to:
++  /// **'Deadline passed'**
++  String get scheduleExpiredTitle;
++
++  /// No description provided for @scheduleExpiredLine.
++  ///
++  /// In en, this message translates to:
++  /// **'{goal}: {amount} left'**
++  String scheduleExpiredLine(String goal, String amount);
++
++  /// No description provided for @scheduleExpiredFooter.
++  ///
++  /// In en, this message translates to:
++  /// **'Extend the deadline to make a new plan, or update your progress if you have finished.'**
++  String get scheduleExpiredFooter;
++
++  /// No description provided for @scheduleUncoveredTitle.
++  ///
++  /// In en, this message translates to:
++  /// **'Plan needs attention'**
++  String get scheduleUncoveredTitle;
++
++  /// No description provided for @scheduleUncoveredLine.
++  ///
++  /// In en, this message translates to:
++  /// **'{goal}: the current plan cannot fit all remaining work before the deadline.'**
++  String scheduleUncoveredLine(String goal);
++
++  /// No description provided for @scheduleUncoveredFooter.
++  ///
++  /// In en, this message translates to:
++  /// **'Review the deadline, daily limit or time budget.'**
++  String get scheduleUncoveredFooter;
++
+   /// No description provided for @behindScheduleTitle.
+   ///
+   /// In en, this message translates to:
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 5bd2144..3307442 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -26,6 +26,28 @@ class AppLocalizationsAr extends AppLocalizations {
+   @override
+   String get back => 'رجوع';
+ 
++  @override
++  String get scheduleExpiredTitle => 'الموعد النهائي فات';
++
++  @override
++  String scheduleExpiredLine(String goal, String amount) {
++    return '$goal: فاضل $amount';
++  }
++
++  @override
++  String get scheduleExpiredFooter => 'مدّد الموعد عشان تعمل خطة جديدة، أو حدّث تقدّمك لو خلّصت.';
++
++  @override
++  String get scheduleUncoveredTitle => 'الخطة محتاجة تعديل';
++
++  @override
++  String scheduleUncoveredLine(String goal) {
++    return '$goal: الخطة الحالية مش مغطية كل اللي فاضل قبل الموعد.';
++  }
++
++  @override
++  String get scheduleUncoveredFooter => 'راجع الموعد أو الحد اليومي أو الوقت المتاح.';
++
+   @override
+   String get behindScheduleTitle => 'متأخر عن الجدول';
+ 
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index eafa643..78097a5 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -26,6 +26,28 @@ class AppLocalizationsEn extends AppLocalizations {
+   @override
+   String get back => 'Back';
+ 
++  @override
++  String get scheduleExpiredTitle => 'Deadline passed';
++
++  @override
++  String scheduleExpiredLine(String goal, String amount) {
++    return '$goal: $amount left';
++  }
++
++  @override
++  String get scheduleExpiredFooter => 'Extend the deadline to make a new plan, or update your progress if you have finished.';
++
++  @override
++  String get scheduleUncoveredTitle => 'Plan needs attention';
++
++  @override
++  String scheduleUncoveredLine(String goal) {
++    return '$goal: the current plan cannot fit all remaining work before the deadline.';
++  }
++
++  @override
++  String get scheduleUncoveredFooter => 'Review the deadline, daily limit or time budget.';
++
+   @override
+   String get behindScheduleTitle => 'Behind schedule';
+ 
+diff --git a/test/behind_schedule_notice_test.dart b/test/behind_schedule_notice_test.dart
+index 7d38f15..0fcb79b 100644
+--- a/test/behind_schedule_notice_test.dart
++++ b/test/behind_schedule_notice_test.dart
+@@ -1,6 +1,7 @@
+ // Behind-schedule indicator: pace math against start/deadline, and the
+ // Today-screen notice rendering in English and Arabic at 320px.
+ import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:trajectory/core/locale/localization_delegates.dart';
+@@ -49,14 +50,8 @@ void main() {
+     });
+ 
+     test('on-pace and ahead goals are not flagged', () {
+-      expect(
+-        behindScheduleGoals([quant(current: 6)], now),
+-        isEmpty,
+-      );
+-      expect(
+-        behindScheduleGoals([quant(current: 12)], now),
+-        isEmpty,
+-      );
++      expect(behindScheduleGoals([quant(current: 6)], now), isEmpty);
++      expect(behindScheduleGoals([quant(current: 12)], now), isEmpty);
+     });
+ 
+     test('skips habits, completed goals and goals not started yet', () {
+@@ -78,29 +73,28 @@ void main() {
+         ).add(const Duration(days: 2)),
+       );
+       final done = quant(id: 'g3', current: 12, status: GoalStatus.completed);
+-      expect(
+-        behindScheduleGoals([habit, future, done], now),
+-        isEmpty,
+-      );
++      expect(behindScheduleGoals([habit, future, done], now), isEmpty);
+     });
+ 
+     test('pace counts only available weekdays', () {
+-      // Goal workable only on weekdays; today forced mid-period check is
+-      // implicitly covered by the general case, here we only assert that
+-      // restricting weekdays lowers the expectation versus every day.
+-      final everyDay = behindScheduleGoals([
+-        quant(current: 0),
+-      ], now);
+-      final weekdaysOnly = behindScheduleGoals([
+-        quant(id: 'g2', current: 0, availableWeekdays: const [6]),
+-      ], now);
+-      if (weekdaysOnly.isEmpty) {
+-        expect(everyDay.single.behind, greaterThan(0));
++      final goal = quant(current: 0, availableWeekdays: const [6]);
++      var total = 0;
++      var elapsed = 0;
++      for (
++        var day = goal.startDate;
++        !day.isAfter(goal.deadline!);
++        day = day.add(const Duration(days: 1))
++      ) {
++        if (day.weekday == 6) {
++          total++;
++          if (!day.isAfter(today)) elapsed++;
++        }
++      }
++      final result = behindScheduleGoals([goal], now);
++      if (elapsed == 0 || total == 0) {
++        expect(result, isEmpty);
+       } else {
+-        expect(
+-          weekdaysOnly.single.behind,
+-          lessThanOrEqualTo(everyDay.single.behind),
+-        );
++        expect(result.single.behind, closeTo(12 * elapsed / total, .001));
+       }
+     });
+   });
+@@ -121,7 +115,13 @@ void main() {
+         localizationsDelegates: appLocalizationsDelegates,
+         home: Scaffold(
+           body: SingleChildScrollView(
+-            child: BehindScheduleNotice(goals: goals),
++            child: BehindScheduleNotice(
++              goals: goals,
++              plan: const DailyActionState(
++                status: DailyActionStatusState.loaded,
++                infeasibleGoalIds: {'g1'},
++              ),
++            ),
+           ),
+         ),
+       ),
+@@ -132,21 +132,22 @@ void main() {
+ 
+   testWidgets('notice shows goal and amount in English', (tester) async {
+     await pumpNotice(tester, [quant(current: 2)]);
+-    expect(find.text('Behind schedule'), findsOneWidget);
++    expect(find.text('Plan needs attention'), findsOneWidget);
+     expect(find.textContaining('Watch course videos'), findsOneWidget);
+-    expect(find.textContaining('4 videos'), findsOneWidget);
++    expect(
++      find.textContaining('cannot fit all remaining work'),
++      findsOneWidget,
++    );
+   });
+ 
+   testWidgets('notice shows Arabic strings and hides when on pace', (
+     tester,
+   ) async {
+-    await pumpNotice(tester, [
+-      quant(current: 2),
+-    ], locale: const Locale('ar'));
+-    expect(find.text('متأخر عن الجدول'), findsOneWidget);
++    await pumpNotice(tester, [quant(current: 2)], locale: const Locale('ar'));
++    expect(find.text('الخطة محتاجة تعديل'), findsOneWidget);
+     expect(find.textContaining('Watch course videos'), findsOneWidget);
+ 
+     await pumpNotice(tester, [quant(current: 6)], locale: const Locale('ar'));
+-    expect(find.text('متأخر عن الجدول'), findsNothing);
++    expect(find.text('الخطة محتاجة تعديل'), findsNothing);
+   });
+ }
+diff --git a/test/schedule_warning_views_test.dart b/test/schedule_warning_views_test.dart
+new file mode 100644
+index 0000000..2ba0511
+--- /dev/null
++++ b/test/schedule_warning_views_test.dart
+@@ -0,0 +1,208 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:intl/date_symbol_data_local.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
++import 'package:trajectory/l10n/app_localizations.dart';
++import 'daily_actions_widget_test.dart'
++    show InMemoryGoalRepository, InMemoryDailyActionRepository;
++
++void main() {
++  setUpAll(() async {
++    SharedPreferences.setMockInitialValues({});
++    await initializeDateFormatting('ar');
++    // WorkloadPanel reads settings from the shared database. Initialize it
++    // outside the fake widget clock so SQLite timers cannot leak between tests.
++    await GoalDatabase().database;
++  });
++  for (final locale in ['en', 'ar']) {
++    for (final details in [false, true]) {
++      testWidgets(
++        'expired warning on ${details ? 'details' : 'empty Today'} ($locale)',
++        (tester) async {
++          tester.view.physicalSize = Size(details ? 400 : 320, 900);
++          tester.view.devicePixelRatio = 1;
++          addTearDown(tester.view.reset);
++          final n = DateTime.now();
++          final today = DateTime.utc(n.year, n.month, n.day);
++          final goal = Goal(
++            id: 'g',
++            title: 'Course',
++            type: GoalType.quantitative,
++            startDate: today.subtract(const Duration(days: 5)),
++            deadline: today.subtract(const Duration(days: 1)),
++            targetValue: 10,
++            currentValue: 1,
++            unit: 'lessons',
++          );
++          final gr = InMemoryGoalRepository()..goals.add(goal);
++          final ar = InMemoryDailyActionRepository(gr);
++          final gc = GoalCubit(repository: gr);
++          final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++          await gc.loadGoals();
++          addTearDown(gc.close);
++          addTearDown(ac.close);
++          await tester.pumpWidget(
++            MaterialApp(
++              locale: Locale(locale),
++              supportedLocales: AppLocalizations.supportedLocales,
++              localizationsDelegates: appLocalizationsDelegates,
++              builder: (context, child) => MediaQuery(
++                data: MediaQuery.of(
++                  context,
++                ).copyWith(textScaler: TextScaler.linear(details ? 1 : 1.3)),
++                child: child!,
++              ),
++              home: MultiBlocProvider(
++                providers: [
++                  BlocProvider<GoalCubit>.value(value: gc),
++                  BlocProvider<DailyActionCubit>.value(value: ac),
++                ],
++                child: details
++                    ? const GoalsDetailsBody(goalId: 'g')
++                    : const Scaffold(body: DailyActionsBody()),
++              ),
++            ),
++          );
++          await tester.runAsync(() async {
++            await Future<void>.delayed(const Duration(milliseconds: 20));
++          });
++          await tester.pump();
++          expect(tester.takeException(), isNull);
++          expect(
++            find.text(
++              locale == 'ar' ? 'الموعد النهائي فات' : 'Deadline passed',
++            ),
++            findsOneWidget,
++          );
++          if (details) {
++            expect(
++              find.textContaining(
++                locale == 'ar'
++                    ? 'الشغل الكمي الفائت'
++                    : 'Missed quantitative work',
++              ),
++              findsNothing,
++            );
++          }
++        },
++      );
++    }
++  }
++  for (final locale in ['en', 'ar']) {
++    testWidgets(
++      'one scroll reaches last action below three warnings ($locale)',
++      (tester) async {
++        tester.view.physicalSize = const Size(320, 640);
++        tester.view.devicePixelRatio = 1;
++        addTearDown(tester.view.reset);
++        final n = DateTime.now();
++        final today = DateTime.utc(n.year, n.month, n.day);
++        Goal g(String id, String title, {int end = 1}) => Goal(
++          id: id,
++          title: title,
++          type: GoalType.quantitative,
++          startDate: today.subtract(const Duration(days: 5)),
++          deadline: today.add(Duration(days: end)),
++          targetValue: 20,
++          currentValue: 1,
++          unit: 'lessons',
++        );
++        final gr = InMemoryGoalRepository()
++          ..goals.addAll([
++            g('expired', 'Expired course', end: -1),
++            g('gap', 'Coding course'),
++            g('cap', 'Daily limit course'),
++            for (var i = 0; i < 8; i++) g('task$i', 'Practice ${i + 1}'),
++          ]);
++        final ar = InMemoryDailyActionRepository(gr);
++        final gc = GoalCubit(repository: gr);
++        final ac = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++        await gc.loadGoals();
++        addTearDown(gc.close);
++        addTearDown(ac.close);
++        ac.emit(
++          ac.state.copyWith(
++            status: DailyActionStatusState.loaded,
++            actions: [
++              for (var i = 0; i < 8; i++)
++                DailyAction(
++                  id: 'a$i',
++                  goalId: 'task$i',
++                  actionDate: today,
++                  plannedValue: 1,
++                  unit: 'lessons',
++                ),
++            ],
++            shortfalls: {
++              'cap': PlanShortfall(
++                goalId: 'cap',
++                unplacedAmount: 2,
++                dailyCap: 2,
++                suggestedDailyCap: 10,
++                suggestedDeadline: today.add(const Duration(days: 9)),
++              ),
++            },
++            infeasibleGoalIds: {'cap', 'gap'},
++          ),
++        );
++        await tester.pumpWidget(
++          MaterialApp(
++            locale: Locale(locale),
++            supportedLocales: AppLocalizations.supportedLocales,
++            localizationsDelegates: appLocalizationsDelegates,
++            home: MultiBlocProvider(
++              providers: [
++                BlocProvider<GoalCubit>.value(value: gc),
++                BlocProvider<DailyActionCubit>.value(value: ac),
++              ],
++              child: const Scaffold(body: DailyActionsBody()),
++            ),
++          ),
++        );
++        await tester.runAsync(() async {
++          await Future<void>.delayed(const Duration(milliseconds: 20));
++        });
++        await tester.pump();
++        expect(tester.takeException(), isNull);
++        expect(find.byType(Scrollable), findsOneWidget);
++        expect(find.textContaining('Daily limit course'), findsOneWidget);
++        final list = find.byType(Scrollable);
++        await tester.scrollUntilVisible(
++          find.text('Practice 8'),
++          220,
++          scrollable: list,
++        );
++        expect(find.text('Practice 8').hitTestable(), findsOneWidget);
++        expect(
++          find
++              .text(locale == 'ar' ? 'المهام اليومية' : 'Daily Actions')
++              .first
++              .hitTestable(),
++          findsOneWidget,
++        );
++        expect(tester.takeException(), isNull);
++        await tester.drag(list, const Offset(0, 10000));
++        await tester.pumpAndSettle();
++        expect(
++          find.textContaining('Daily limit course').hitTestable(),
++          findsOneWidget,
++        );
++        await tester.runAsync(() async {
++          await Future<void>.delayed(const Duration(milliseconds: 50));
++        });
++        await tester.pump();
++        expect(tester.takeException(), isNull);
++      },
++    );
++  }
++}
+diff --git a/test/schedule_warnings_test.dart b/test/schedule_warnings_test.dart
+new file mode 100644
+index 0000000..5dd1d63
+--- /dev/null
++++ b/test/schedule_warnings_test.dart
+@@ -0,0 +1,142 @@
++import 'dart:io';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++
++void main() {
++  final n = DateTime.now();
++  final today = DateTime.utc(n.year, n.month, n.day);
++  Goal goal({
++    int start = -1,
++    int end = 1,
++    double current = 1,
++    double? cap,
++    List<int> weekdays = const [],
++  }) => Goal(
++    id: 'g',
++    title: 'test',
++    type: GoalType.quantitative,
++    startDate: today.add(Duration(days: start)),
++    deadline: today.add(Duration(days: end)),
++    targetValue: 10,
++    currentValue: current,
++    unit: 'videos',
++    dailyCap: cap,
++    availableWeekdays: weekdays,
++  );
++
++  Future<void> check(
++    Goal g, {
++    required bool warning,
++    bool card = false,
++    bool expired = false,
++  }) async {
++    SharedPreferences.setMockInitialValues({});
++    final path =
++        '${Directory.systemTemp.path}/schedule-${DateTime.now().microsecondsSinceEpoch}.db';
++    final db = GoalDatabase(databasePath: path);
++    final gr = SqliteGoalRepository(database: db);
++    final ar = SqliteDailyActionRepository(database: db);
++    final cubit = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++    try {
++      await gr.saveGoal(g);
++      await cubit.loadToday();
++      expect(cubit.state.status, DailyActionStatusState.loaded);
++      expect(cubit.state.shortfalls.containsKey(g.id), card);
++      final warnings = scheduleWarnings([g], n, cubit.state);
++      expect(warnings.isNotEmpty, warning);
++      if (warning) expect(warnings.single.expired, expired);
++    } finally {
++      await cubit.close();
++      await db.close();
++      File(path).deleteSync();
++    }
++  }
++
++  test(
++    'missed yesterday, due tomorrow: replanned work needs no warning',
++    () async {
++      await check(goal(), warning: false);
++    },
++  );
++  test('cap cannot fit: existing card only, no duplicate banner', () async {
++    await check(goal(cap: 2), warning: false, card: true);
++  });
++  test('expired unfinished goal retains warning', () async {
++    await check(goal(start: -5, end: -1), warning: true, expired: true);
++  });
++  test('due today with all remaining work planned: no warning', () async {
++    await check(goal(start: -3, end: 0), warning: false);
++  });
++  test('weekday-limited with available tomorrow: no warning', () async {
++    await check(
++      goal(start: -2, end: 3, weekdays: [(today.weekday % 7) + 1]),
++      warning: false,
++    );
++  });
++  test('weekday-limited with no eligible day: card even without cap', () async {
++    await check(
++      goal(start: 0, end: 0, weekdays: [(today.weekday % 7) + 1]),
++      warning: false,
++      card: true,
++    );
++  });
++  test('expired goal warns even when its original dates had no eligible day', () {
++    final g = goal(start: -1, end: -1,
++        weekdays: [(today.weekday % 7) + 1]);
++    expect(scheduleWarnings([g], n, const DailyActionState()).single.expired, true);
++  });
++  test('completed amount does not warn even if status is still active', () {
++    expect(
++      scheduleWarnings(
++        [goal(start: -5, end: -1, current: 10)],
++        n,
++        const DailyActionState(),
++      ),
++      isEmpty,
++    );
++  });
++  test('uncovered budget gap warns, but loading does not guess coverage', () {
++    final g = goal();
++    const conflict = ScheduleConflict(
++      goalId: 'g',
++      goalTitle: 'test',
++      unplacedUnits: 2,
++      missingMinutes: 60,
++      competingGoalTitles: ['Study'],
++    );
++    const plan = DailyActionState(
++      status: DailyActionStatusState.loaded,
++      scheduleConflicts: [conflict],
++    );
++    expect(scheduleWarnings([g], n, plan).single.expired, false);
++    expect(scheduleWarnings([g], n, plan, expiredOnly: true), isEmpty);
++    expect(
++      scheduleWarnings(
++        [g],
++        n,
++        plan.copyWith(status: DailyActionStatusState.loading),
++      ),
++      isEmpty,
++    );
++    expect(
++      scheduleWarnings(
++        [g],
++        n,
++        plan.copyWith(
++          shortfalls: const {
++            'g': PlanShortfall(goalId: 'g', unplacedAmount: 2),
++          },
++        ),
++      ),
++      isEmpty,
++    );
++  });
++}

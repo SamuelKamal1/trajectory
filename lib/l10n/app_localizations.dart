@@ -131,6 +131,42 @@ abstract class AppLocalizations {
   /// **'Back'**
   String get back;
 
+  /// No description provided for @scheduleExpiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deadline passed'**
+  String get scheduleExpiredTitle;
+
+  /// No description provided for @scheduleExpiredLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{goal}: {amount} left'**
+  String scheduleExpiredLine(String goal, String amount);
+
+  /// No description provided for @scheduleExpiredFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Extend the deadline to make a new plan, or update your progress if you have finished.'**
+  String get scheduleExpiredFooter;
+
+  /// No description provided for @scheduleUncoveredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan needs attention'**
+  String get scheduleUncoveredTitle;
+
+  /// No description provided for @scheduleUncoveredLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{goal}: the current plan cannot fit all remaining work before the deadline.'**
+  String scheduleUncoveredLine(String goal);
+
+  /// No description provided for @scheduleUncoveredFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the deadline, daily limit or time budget.'**
+  String get scheduleUncoveredFooter;
+
   /// No description provided for @behindScheduleTitle.
   ///
   /// In en, this message translates to:

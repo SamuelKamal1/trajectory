@@ -5,6 +5,29 @@
   "onboardingAchieveTitle": "حقّق أهدافك",
   "next": "التالي",
   "back": "رجوع",
+  "scheduleExpiredTitle": "الموعد النهائي فات",
+  "scheduleExpiredLine": "{goal}: فاضل {amount}",
+  "@scheduleExpiredLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleExpiredFooter": "مدّد الموعد عشان تعمل خطة جديدة، أو حدّث تقدّمك لو خلّصت.",
+  "scheduleUncoveredTitle": "الخطة محتاجة تعديل",
+  "scheduleUncoveredLine": "{goal}: الخطة الحالية مش مغطية كل اللي فاضل قبل الموعد.",
+  "@scheduleUncoveredLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleUncoveredFooter": "راجع الموعد أو الحد اليومي أو الوقت المتاح.",
   "behindScheduleTitle": "متأخر عن الجدول",
   "behindScheduleLine": "{goal}: كان المفروض يتخلص {amount} لحد النهاردة",
   "@behindScheduleLine": {

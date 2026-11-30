@@ -1,3 +1,4 @@
+import 'package:trajectory/features/DailyActions/presentation/views/widgets/behind_schedule_notice.dart';
 import 'package:trajectory/features/DailyActions/presentation/views/widgets/skip_action_flow.dart';
 import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'package:trajectory/core/utils/quantity_display.dart';
@@ -92,6 +93,11 @@ class GoalsDetailsBody extends StatelessWidget {
                                         shortfall: shortfall,
                                         showTitle: false,
                                       ),
+                                    BehindScheduleNotice(
+                                      goals: [currentGoal],
+                                      plan: actionState,
+                                      expiredOnly: true,
+                                    ),
                                     _TodayGoalActions(
                                       goal: currentGoal,
                                       actions: actionState.actions,
@@ -103,15 +109,21 @@ class GoalsDetailsBody extends StatelessWidget {
                               },
                             ),
                             const SizedBox(height: 20),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Text(
-                                currentGoal.type == GoalType.quantitative
-                                    ? '${currentGoal.dailyCap != null || currentGoal.availableWeekdays.isNotEmpty ? context.l10n.capacityScope : context.l10n.planningLimits} ${context.l10n.rescheduledWork}'
-                                    : context.l10n.recurringScheduleNote,
-                                style: Styles.textStyle12(context),
+                            if (scheduleWarnings(
+                              [currentGoal],
+                              DateTime.now(),
+                              context.watch<DailyActionCubit>().state,
+                              expiredOnly: true,
+                            ).isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Text(
+                                  currentGoal.type == GoalType.quantitative
+                                      ? '${currentGoal.dailyCap != null || currentGoal.availableWeekdays.isNotEmpty ? context.l10n.capacityScope : context.l10n.planningLimits} ${context.l10n.rescheduledWork}'
+                                      : context.l10n.recurringScheduleNote,
+                                  style: Styles.textStyle12(context),
+                                ),
                               ),
-                            ),
                             DetailsHeader(
                               icon: Icons.info_outline_rounded,
                               title: context.l10n.goalDetails,

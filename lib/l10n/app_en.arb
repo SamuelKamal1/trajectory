@@ -5,6 +5,29 @@
   "onboardingAchieveTitle": "Achieve Your Goals",
   "next": "Next",
   "back": "Back",
+  "scheduleExpiredTitle": "Deadline passed",
+  "scheduleExpiredLine": "{goal}: {amount} left",
+  "@scheduleExpiredLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleExpiredFooter": "Extend the deadline to make a new plan, or update your progress if you have finished.",
+  "scheduleUncoveredTitle": "Plan needs attention",
+  "scheduleUncoveredLine": "{goal}: the current plan cannot fit all remaining work before the deadline.",
+  "@scheduleUncoveredLine": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleUncoveredFooter": "Review the deadline, daily limit or time budget.",
   "behindScheduleTitle": "Behind schedule",
   "behindScheduleLine": "{goal}: {amount} should have been done by today",
   "@behindScheduleLine": {

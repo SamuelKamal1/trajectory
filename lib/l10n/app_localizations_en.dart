@@ -27,6 +27,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get back => 'Back';
 
   @override
+  String get scheduleExpiredTitle => 'Deadline passed';
+
+  @override
+  String scheduleExpiredLine(String goal, String amount) {
+    return '$goal: $amount left';
+  }
+
+  @override
+  String get scheduleExpiredFooter => 'Extend the deadline to make a new plan, or update your progress if you have finished.';
+
+  @override
+  String get scheduleUncoveredTitle => 'Plan needs attention';
+
+  @override
+  String scheduleUncoveredLine(String goal) {
+    return '$goal: the current plan cannot fit all remaining work before the deadline.';
+  }
+
+  @override
+  String get scheduleUncoveredFooter => 'Review the deadline, daily limit or time budget.';
+
+  @override
   String get behindScheduleTitle => 'Behind schedule';
 
   @override

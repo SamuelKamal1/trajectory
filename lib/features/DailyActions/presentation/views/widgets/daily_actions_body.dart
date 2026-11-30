@@ -26,210 +26,193 @@ class DailyActionsBody extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: padding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const DailyActionsHeader(),
-            const SizedBox(height: 20),
-            BlocBuilder<DailyActionCubit, DailyActionState>(
-              builder: (context, state) {
-                return Column(
-                  children: [
-                    _ActionSummary(state: state),
-                    const GoalShortfallList(),
-                    if (state.unfixableGoalIds.isNotEmpty)
-                      PlanningNotice(message: context.l10n.planInfeasible),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            Text(context.l10n.skipPlanHelp, style: Styles.textStyle12(context)),
-            const SizedBox(height: 12),
-            Expanded(
-              child: BlocBuilder<DailyActionCubit, DailyActionState>(
-                builder: (context, state) {
-                  if (state.isLoading && state.actions.isEmpty) {
-                    return Center(
-                      child: SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 4,
-                          strokeCap: StrokeCap.round,
-                          color: primaryColor,
-                          backgroundColor: primaryColor.withValues(alpha: 0.15),
-                        ),
-                      ),
-                    );
-                  }
-                  if (state.status == DailyActionStatusState.failure &&
-                      state.actions.isEmpty) {
-                    return _ErrorState(
-                      message:
-                          state.errorMessage ?? 'Unable to load daily actions.',
-                      onRetry: context.read<DailyActionCubit>().loadToday,
-                    );
-                  }
-                  if (state.actions.isEmpty) {
-                    return const SingleChildScrollView(
-                      child: Column(children: [WorkloadPanel(), _EmptyState()]),
-                    );
-                  }
+        child: BlocBuilder<DailyActionCubit, DailyActionState>(
+          builder: (context, state) {
+            final today = _calendarDate(DateTime.now());
+            final overdue = state.actions
+                .where(
+                  (action) =>
+                      action.actionDate.isBefore(today) &&
+                      (action.status == DailyActionStatus.planned ||
+                          action.status == DailyActionStatus.missed),
+                )
+                .toList();
+            final todayActions = state.actions
+                .where(
+                  (action) =>
+                      !action.actionDate.isBefore(today) &&
+                      (action.status == DailyActionStatus.planned ||
+                          action.status == DailyActionStatus.missed),
+                )
+                .toList();
+            // Today's skips stay one tap away for undo; older ones
+            // were already rescheduled and remain in the goal's
+            // history, so listing them here reads as pending work.
+            final skipped = state.actions
+                .where(
+                  (a) =>
+                      a.status == DailyActionStatus.skipped &&
+                      a.actionDate == today,
+                )
+                .toList();
+            final goals = context.read<GoalCubit>().state.goals;
 
-                  final today = _calendarDate(DateTime.now());
-                  final overdue = state.actions
-                      .where(
-                        (action) =>
-                            action.actionDate.isBefore(today) &&
-                            (action.status == DailyActionStatus.planned ||
-                                action.status == DailyActionStatus.missed),
-                      )
-                      .toList();
-                  final todayActions = state.actions
-                      .where(
-                        (action) =>
-                            !action.actionDate.isBefore(today) &&
-                            (action.status == DailyActionStatus.planned ||
-                                action.status == DailyActionStatus.missed),
-                      )
-                      .toList();
-                  // Today's skips stay one tap away for undo; older ones
-                  // were already rescheduled and remain in the goal's
-                  // history, so listing them here reads as pending work.
-                  final skipped = state.actions
-                      .where(
-                        (a) =>
-                            a.status == DailyActionStatus.skipped &&
-                            a.actionDate == today,
-                      )
-                      .toList();
-                  final goals = context.read<GoalCubit>().state.goals;
-
-                  int priorityFor(String id) =>
-                      goals.where((g) => g.id == id).firstOrNull?.priority ?? 0;
-                  todayActions.sort(
-                    (a, b) =>
-                        priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
-                  );
-                  overdue.sort(
-                    (a, b) =>
-                        priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
-                  );
-                  return RefreshIndicator(
+            int priorityFor(String id) =>
+                goals.where((g) => g.id == id).firstOrNull?.priority ?? 0;
+            todayActions.sort(
+              (a, b) => priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
+            );
+            overdue.sort(
+              (a, b) => priorityFor(a.goalId).compareTo(priorityFor(b.goalId)),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const DailyActionsHeader(),
+                const SizedBox(height: 20),
+                _ActionSummary(state: state),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: RefreshIndicator(
                     onRefresh: context.read<DailyActionCubit>().loadToday,
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
+                        const GoalShortfallList(),
+                        if (state.unfixableGoalIds.isNotEmpty)
+                          PlanningNotice(message: context.l10n.planInfeasible),
+                        Text(
+                          context.l10n.skipPlanHelp,
+                          style: Styles.textStyle12(context),
+                        ),
+                        const SizedBox(height: 12),
                         const WorkloadPanel(),
                         BehindScheduleNotice(
                           goals: context.watch<GoalCubit>().state.goals,
+                          plan: state,
                         ),
-                        if (overdue.isNotEmpty) ...[
-                          _SectionHeading(
-                            title: context.l10n.overdue,
-                            count: overdue.length,
-                            color: Colors.orange.shade800,
-                          ),
-                          ...overdue.map(
-                            (action) => _DailyActionTile(
-                              action: action,
-                              goal: _goalForAction(goals, action),
-                              isOverdue: true,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        if (state.hasOlderOverdue)
-                          Center(
-                            child: TextButton.icon(
-                              onPressed: context
-                                  .read<DailyActionCubit>()
-                                  .loadOlderOverdue,
-                              icon: Icon(
-                                Icons.history_rounded,
-                                color: Colors.orange.shade800,
-                              ),
-                              label: Text(
-                                context.l10n.showOlderOverdue,
-                                style: Styles.textStyle14(
-                                  context,
-                                ).copyWith(color: Colors.orange.shade800),
-                              ),
-                            ),
-                          ),
-                        if (skipped.isNotEmpty)
-                          ExpansionTile(
-                            shape: const Border(),
-                            collapsedShape: const Border(),
-                            title: Text(context.l10n.skippedActions),
-                            children: skipped
-                                .map(
-                                  (a) {
-                                    final goal = _goalForAction(goals, a);
-                                    // Skip history on a goal that is no longer
-                                    // active cannot be restored; offer undo
-                                    // only while replanning is possible.
-                                    final canUndo =
-                                        goal != null &&
-                                        goal.status == GoalStatus.active &&
-                                        !goal.needsReview;
-                                    return ListTile(
-                                      title: Text(
-                                        goal?.title ?? context.l10n.goalAction,
-                                      ),
-                                      subtitle: Text(
-                                        '${quantityDisplay(context, a.plannedValue, a.unit)} • ${MaterialLocalizations.of(context).formatShortDate(a.actionDate)}',
-                                      ),
-                                      trailing: canUndo
-                                          ? TextButton(
-                                              style: TextButton.styleFrom(foregroundColor: PlanningStyle.accent(context)),
-                                              onPressed: () => changeActionSkip(
-                                                context,
-                                                a,
-                                                undo: true,
-                                              ),
-                                              child: Text(context.l10n.undoSkip),
-                                            )
-                                          : null,
-                                    );
-                                  },
-                                )
-                                .toList(),
-                          ),
-                        _SectionHeading(
-                          title: context.l10n.today,
-                          count: todayActions.length,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        if (todayActions.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Text(context.l10n.noActionsToday),
+                        if (state.isLoading && state.actions.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: CircularProgressIndicator()),
                           )
-                        else
-                          ...todayActions.map(
-                            (action) => _DailyActionTile(
-                              action: action,
-                              goal: _goalForAction(goals, action),
-                              position:
-                                  todayActions
-                                      .where((a) => a.goalId == action.goalId)
-                                      .toList()
-                                      .indexWhere((a) => a.id == action.id) +
-                                  1,
-                              total: todayActions
-                                  .where((a) => a.goalId == action.goalId)
-                                  .length,
+                        else if (state.status ==
+                                DailyActionStatusState.failure &&
+                            state.actions.isEmpty)
+                          _ErrorState(
+                            message:
+                                state.errorMessage ??
+                                'Unable to load daily actions.',
+                            onRetry: context.read<DailyActionCubit>().loadToday,
+                          )
+                        else if (state.actions.isEmpty)
+                          const _EmptyState()
+                        else ...[
+                          if (overdue.isNotEmpty) ...[
+                            _SectionHeading(
+                              title: context.l10n.overdue,
+                              count: overdue.length,
+                              color: Colors.orange.shade800,
                             ),
+                            ...overdue.map(
+                              (action) => _DailyActionTile(
+                                action: action,
+                                goal: _goalForAction(goals, action),
+                                isOverdue: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (state.hasOlderOverdue)
+                            Center(
+                              child: TextButton.icon(
+                                onPressed: context
+                                    .read<DailyActionCubit>()
+                                    .loadOlderOverdue,
+                                icon: Icon(
+                                  Icons.history_rounded,
+                                  color: Colors.orange.shade800,
+                                ),
+                                label: Text(
+                                  context.l10n.showOlderOverdue,
+                                  style: Styles.textStyle14(
+                                    context,
+                                  ).copyWith(color: Colors.orange.shade800),
+                                ),
+                              ),
+                            ),
+                          if (skipped.isNotEmpty)
+                            ExpansionTile(
+                              shape: const Border(),
+                              collapsedShape: const Border(),
+                              title: Text(context.l10n.skippedActions),
+                              children: skipped.map((a) {
+                                final goal = _goalForAction(goals, a);
+                                // Skip history on a goal that is no longer
+                                // active cannot be restored; offer undo
+                                // only while replanning is possible.
+                                final canUndo =
+                                    goal != null &&
+                                    goal.status == GoalStatus.active &&
+                                    !goal.needsReview;
+                                return ListTile(
+                                  title: Text(
+                                    goal?.title ?? context.l10n.goalAction,
+                                  ),
+                                  subtitle: Text(
+                                    '${quantityDisplay(context, a.plannedValue, a.unit)} • ${MaterialLocalizations.of(context).formatShortDate(a.actionDate)}',
+                                  ),
+                                  trailing: canUndo
+                                      ? TextButton(
+                                          style: TextButton.styleFrom(
+                                            foregroundColor:
+                                                PlanningStyle.accent(context),
+                                          ),
+                                          onPressed: () => changeActionSkip(
+                                            context,
+                                            a,
+                                            undo: true,
+                                          ),
+                                          child: Text(context.l10n.undoSkip),
+                                        )
+                                      : null,
+                                );
+                              }).toList(),
+                            ),
+                          _SectionHeading(
+                            title: context.l10n.today,
+                            count: todayActions.length,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
+                          if (todayActions.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Text(context.l10n.noActionsToday),
+                            )
+                          else
+                            ...todayActions.map(
+                              (action) => _DailyActionTile(
+                                action: action,
+                                goal: _goalForAction(goals, action),
+                                position:
+                                    todayActions
+                                        .where((a) => a.goalId == action.goalId)
+                                        .toList()
+                                        .indexWhere((a) => a.id == action.id) +
+                                    1,
+                                total: todayActions
+                                    .where((a) => a.goalId == action.goalId)
+                                    .length,
+                              ),
+                            ),
+                        ],
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
-          ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

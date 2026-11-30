@@ -3,6 +3,7 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/utils/quantity_display.dart';
 import 'package:trajectory/core/widgets/planning_style.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
 
 /// Days in [from]..[to] (inclusive calendar days) the goal can be worked
 /// on: every day, or only [availableWeekdays] when the goal limits them.
@@ -65,20 +66,103 @@ List<({Goal goal, double behind})> behindScheduleGoals(
   return result;
 }
 
-/// "You fell behind" indicator for quantitative goals on the Today
-/// screen. Missed work for these goals is replanned forward instantly
-/// (old rows become 'rescheduled'), so it never appears in the overdue
-/// section; this notice is the visible signal. Same treatment as
-/// PlanningNotice, in the orange of the overdue section heading.
+/// The planner reports capacity gaps separately from the visible action window,
+/// which usually ends today. Never infer full-plan coverage from those rows.
+List<({Goal goal, double behind, bool expired})> scheduleWarnings(
+  List<Goal> goals,
+  DateTime now,
+  DailyActionState plan, {
+  bool expiredOnly = false,
+}) {
+  final today = DateTime(now.year, now.month, now.day);
+  final uncovered = <String>{
+    ...plan.infeasibleGoalIds,
+    for (final conflict in plan.scheduleConflicts) conflict.goalId,
+  };
+  final pace = {
+    for (final item in behindScheduleGoals(goals, now))
+      item.goal.id: item.behind,
+  };
+  final warnings = <({Goal goal, double behind, bool expired})>[];
+  for (final goal in goals) {
+    if (goal.type != GoalType.quantitative ||
+        goal.status != GoalStatus.active ||
+        goal.needsReview ||
+        goal.deadline == null ||
+        goal.unit == null ||
+        goal.targetValue == null ||
+        goal.targetValue! <= 0 ||
+        goal.targetValue! - goal.currentValue <= 0.001 ||
+        plan.shortfalls.containsKey(goal.id)) {
+      continue;
+    }
+    final deadline = goal.deadline!;
+    final expired = DateTime(
+      deadline.year,
+      deadline.month,
+      deadline.day,
+    ).isBefore(today);
+    if (expired) {
+      warnings.add((
+        goal: goal,
+        behind: goal.targetValue! - goal.currentValue,
+        expired: true,
+      ));
+    } else if (!expiredOnly &&
+        plan.status == DailyActionStatusState.loaded &&
+        uncovered.contains(goal.id) &&
+        pace.containsKey(goal.id)) {
+      warnings.add((goal: goal, behind: pace[goal.id]!, expired: false));
+    }
+  }
+  return warnings;
+}
+
+/// Only actionable schedule warnings: expired work, or a planner gap not
+/// already explained by the goal's shortfall card. Replanning alone is not
+/// a warning. Expired work remains visible even when no action rows exist.
 class BehindScheduleNotice extends StatelessWidget {
-  const BehindScheduleNotice({super.key, required this.goals});
+  const BehindScheduleNotice({
+    super.key,
+    required this.goals,
+    required this.plan,
+    this.expiredOnly = false,
+  });
 
   final List<Goal> goals;
+  final DailyActionState plan;
+  final bool expiredOnly;
 
   @override
   Widget build(BuildContext context) {
-    final behind = behindScheduleGoals(goals, DateTime.now());
-    if (behind.isEmpty) return const SizedBox.shrink();
+    final warnings = scheduleWarnings(
+      goals,
+      DateTime.now(),
+      plan,
+      expiredOnly: expiredOnly,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final expired in [true, false])
+          if (warnings.any((item) => item.expired == expired))
+            _SchedulePanel(
+              expired: expired,
+              items: warnings.where((item) => item.expired == expired).toList(),
+            ),
+      ],
+    );
+  }
+}
+
+class _SchedulePanel extends StatelessWidget {
+  const _SchedulePanel({required this.expired, required this.items});
+
+  final bool expired;
+  final List<({Goal goal, double behind, bool expired})> items;
+
+  @override
+  Widget build(BuildContext context) {
     final accent = Theme.of(context).brightness == Brightness.light
         ? Colors.orange.shade800
         : Colors.orange.shade300;
@@ -101,20 +185,24 @@ class BehindScheduleNotice extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.l10n.behindScheduleTitle,
+                  expired
+                      ? context.l10n.scheduleExpiredTitle
+                      : context.l10n.scheduleUncoveredTitle,
                   style: TextStyle(color: accent, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
-                for (final item in behind)
+                for (final item in items)
                   Text(
-                    context.l10n.behindScheduleLine(
-                      item.goal.title,
-                      quantityDisplay(
-                        context,
-                        item.behind,
-                        item.goal.unit!,
-                      ),
-                    ),
+                    expired
+                        ? context.l10n.scheduleExpiredLine(
+                            item.goal.title,
+                            quantityDisplay(
+                              context,
+                              item.behind,
+                              item.goal.unit!,
+                            ),
+                          )
+                        : context.l10n.scheduleUncoveredLine(item.goal.title),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
                       height: 1.5,
@@ -122,7 +210,9 @@ class BehindScheduleNotice extends StatelessWidget {
                   ),
                 const SizedBox(height: 6),
                 Text(
-                  context.l10n.behindScheduleFooter,
+                  expired
+                      ? context.l10n.scheduleExpiredFooter
+                      : context.l10n.scheduleUncoveredFooter,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,

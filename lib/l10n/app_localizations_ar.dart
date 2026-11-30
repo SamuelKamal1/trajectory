@@ -27,6 +27,28 @@ class AppLocalizationsAr extends AppLocalizations {
   String get back => 'رجوع';
 
   @override
+  String get scheduleExpiredTitle => 'الموعد النهائي فات';
+
+  @override
+  String scheduleExpiredLine(String goal, String amount) {
+    return '$goal: فاضل $amount';
+  }
+
+  @override
+  String get scheduleExpiredFooter => 'مدّد الموعد عشان تعمل خطة جديدة، أو حدّث تقدّمك لو خلّصت.';
+
+  @override
+  String get scheduleUncoveredTitle => 'الخطة محتاجة تعديل';
+
+  @override
+  String scheduleUncoveredLine(String goal) {
+    return '$goal: الخطة الحالية مش مغطية كل اللي فاضل قبل الموعد.';
+  }
+
+  @override
+  String get scheduleUncoveredFooter => 'راجع الموعد أو الحد اليومي أو الوقت المتاح.';
+
+  @override
   String get behindScheduleTitle => 'متأخر عن الجدول';
 
   @override

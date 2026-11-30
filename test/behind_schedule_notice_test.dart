@@ -1,6 +1,7 @@
 // Behind-schedule indicator: pace math against start/deadline, and the
 // Today-screen notice rendering in English and Arabic at 320px.
 import 'package:material_ui/material_ui.dart';
+import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trajectory/core/locale/localization_delegates.dart';
@@ -49,14 +50,8 @@ void main() {
     });
 
     test('on-pace and ahead goals are not flagged', () {
-      expect(
-        behindScheduleGoals([quant(current: 6)], now),
-        isEmpty,
-      );
-      expect(
-        behindScheduleGoals([quant(current: 12)], now),
-        isEmpty,
-      );
+      expect(behindScheduleGoals([quant(current: 6)], now), isEmpty);
+      expect(behindScheduleGoals([quant(current: 12)], now), isEmpty);
     });
 
     test('skips habits, completed goals and goals not started yet', () {
@@ -78,29 +73,28 @@ void main() {
         ).add(const Duration(days: 2)),
       );
       final done = quant(id: 'g3', current: 12, status: GoalStatus.completed);
-      expect(
-        behindScheduleGoals([habit, future, done], now),
-        isEmpty,
-      );
+      expect(behindScheduleGoals([habit, future, done], now), isEmpty);
     });
 
     test('pace counts only available weekdays', () {
-      // Goal workable only on weekdays; today forced mid-period check is
-      // implicitly covered by the general case, here we only assert that
-      // restricting weekdays lowers the expectation versus every day.
-      final everyDay = behindScheduleGoals([
-        quant(current: 0),
-      ], now);
-      final weekdaysOnly = behindScheduleGoals([
-        quant(id: 'g2', current: 0, availableWeekdays: const [6]),
-      ], now);
-      if (weekdaysOnly.isEmpty) {
-        expect(everyDay.single.behind, greaterThan(0));
+      final goal = quant(current: 0, availableWeekdays: const [6]);
+      var total = 0;
+      var elapsed = 0;
+      for (
+        var day = goal.startDate;
+        !day.isAfter(goal.deadline!);
+        day = day.add(const Duration(days: 1))
+      ) {
+        if (day.weekday == 6) {
+          total++;
+          if (!day.isAfter(today)) elapsed++;
+        }
+      }
+      final result = behindScheduleGoals([goal], now);
+      if (elapsed == 0 || total == 0) {
+        expect(result, isEmpty);
       } else {
-        expect(
-          weekdaysOnly.single.behind,
-          lessThanOrEqualTo(everyDay.single.behind),
-        );
+        expect(result.single.behind, closeTo(12 * elapsed / total, .001));
       }
     });
   });
@@ -121,7 +115,13 @@ void main() {
         localizationsDelegates: appLocalizationsDelegates,
         home: Scaffold(
           body: SingleChildScrollView(
-            child: BehindScheduleNotice(goals: goals),
+            child: BehindScheduleNotice(
+              goals: goals,
+              plan: const DailyActionState(
+                status: DailyActionStatusState.loaded,
+                infeasibleGoalIds: {'g1'},
+              ),
+            ),
           ),
         ),
       ),
@@ -132,21 +132,22 @@ void main() {
 
   testWidgets('notice shows goal and amount in English', (tester) async {
     await pumpNotice(tester, [quant(current: 2)]);
-    expect(find.text('Behind schedule'), findsOneWidget);
+    expect(find.text('Plan needs attention'), findsOneWidget);
     expect(find.textContaining('Watch course videos'), findsOneWidget);
-    expect(find.textContaining('4 videos'), findsOneWidget);
+    expect(
+      find.textContaining('cannot fit all remaining work'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('notice shows Arabic strings and hides when on pace', (
     tester,
   ) async {
-    await pumpNotice(tester, [
-      quant(current: 2),
-    ], locale: const Locale('ar'));
-    expect(find.text('متأخر عن الجدول'), findsOneWidget);
+    await pumpNotice(tester, [quant(current: 2)], locale: const Locale('ar'));
+    expect(find.text('الخطة محتاجة تعديل'), findsOneWidget);
     expect(find.textContaining('Watch course videos'), findsOneWidget);
 
     await pumpNotice(tester, [quant(current: 6)], locale: const Locale('ar'));
-    expect(find.text('متأخر عن الجدول'), findsNothing);
+    expect(find.text('الخطة محتاجة تعديل'), findsNothing);
   });
 }
