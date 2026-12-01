@@ -85,6 +85,28 @@ class GoalCubit extends Cubit<GoalState> {
       if (existing?.needsReview ?? false) {
         throw StateError('progressNeedsReview');
       }
+      // An edit that does not change a habit's schedule must not add or
+      // remove sessions: the rows stay as they are and only the end date
+      // trims or extends them.
+      final repo = _repository;
+      if (existing != null &&
+          repo is SqliteGoalRepository &&
+          _keepsHabitSessions(existing, goal)) {
+        final plan = _planIfSupported(goal, forUpdate: true);
+        await repo.saveHabitEdit(
+          _goalWithPlanTarget(goal, plan),
+          plannedActions: plan?.actions ?? const [],
+          trimAfter: goal.endDate,
+        );
+        emit(
+          state.copyWith(
+            status: GoalStatusState.loaded,
+            goals: await _repository.getGoals(),
+            clearError: true,
+          ),
+        );
+        return;
+      }
       // Match the skip planner's closed-today rule: once today has a
       // completed or skipped action, today's rows stay as they are and
       // only tomorrow onwards is replanned. Without this, editing a goal
@@ -113,14 +135,17 @@ class GoalCubit extends Cubit<GoalState> {
                   (sum, a) => sum + a.plannedValue - a.completedValue,
                 )
           : 0.0;
-      // The rule only applies when there is a future day to plan into.
-      // With the deadline on today itself, remaining work has nowhere
-      // else to go, so today is replanned as before. A habit with no end
-      // date always has a future day, so it follows the rule too: without
-      // it, saving any edit after completing today added a second session.
+      // A quantity goal only keeps today closed when there is a future day
+      // to plan into: with the deadline on today itself, remaining work has
+      // nowhere else to go, so today is replanned as before. A habit has no
+      // amount to move, only a fixed number of sessions per day, so a
+      // closed today always stays closed, even when the habit ends today or
+      // has no end date. Without it, saving an edit after completing today
+      // (or giving an ongoing habit an end date of today) added a second
+      // session.
       final goalEnd = goal.deadline ?? goal.endDate;
       final tomorrow = today.add(const Duration(days: 1));
-      final hasFutureDay = RecurringHorizon.isOngoing(goal)
+      final hasFutureDay = goal.type == GoalType.recurring
           ? true
           : goalEnd != null && !_calendarDate(goalEnd).isBefore(tomorrow);
       final keepClosedToday = closedToday && hasFutureDay;
@@ -164,6 +189,29 @@ class GoalCubit extends Cubit<GoalState> {
         ),
       );
     }, goalType: goal.type);
+  }
+
+  /// True when [edited] is the same habit schedule as [existing]: only
+  /// text, the end date or the like changed, not how many sessions happen
+  /// or when they start.
+  bool _keepsHabitSessions(Goal existing, Goal edited) {
+    if (existing.type != GoalType.recurring ||
+        edited.type != GoalType.recurring) {
+      return false;
+    }
+    if (existing.frequency != edited.frequency ||
+        existing.period != edited.period ||
+        existing.durationMinutes != edited.durationMinutes ||
+        _calendarDate(existing.startDate) != _calendarDate(edited.startDate)) {
+      return false;
+    }
+    final a = [...existing.availableWeekdays]..sort();
+    final b = [...edited.availableWeekdays]..sort();
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
@@ -213,6 +261,17 @@ class GoalCubit extends Cubit<GoalState> {
       // finishes that way: its window only ever runs out until the next
       // refresh, which is not the habit ending.
       if (goal.status == GoalStatus.active && goal.endDate != null) {
+        // A habit whose end date has passed is finished, whatever is left
+        // open: missed sessions stay in its history and in its adherence,
+        // but they no longer keep it active.
+        if (_calendarDate(goal.endDate!).isBefore(
+          _calendarDate(DateTime.now()),
+        )) {
+          final done = goal.copyWith(status: GoalStatus.completed);
+          await _repository.saveGoal(done);
+          updatedGoals[updatedGoals.indexOf(goal)] = done;
+          continue;
+        }
         // Counts only: the goal's rows are not read here, so a habit with
         // years of history costs the same as a new one.
         final repository = _actionRepository;

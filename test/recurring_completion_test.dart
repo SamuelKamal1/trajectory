@@ -8,6 +8,11 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 
+DateTime _today() {
+  final now = DateTime.now();
+  return DateTime.utc(now.year, now.month, now.day);
+}
+
 void main() {
   late File databaseFile;
   late GoalDatabase database;
@@ -36,8 +41,8 @@ void main() {
       id: 'rec-1',
       title: 'Gym',
       type: GoalType.recurring,
-      startDate: DateTime.utc(2026, 1, 1),
-      endDate: DateTime.utc(2026, 1, 2),
+      startDate: _today(),
+      endDate: _today().add(const Duration(days: 1)),
       frequency: 1,
       period: GoalPeriod.daily,
     );
@@ -46,16 +51,16 @@ void main() {
   List<DailyAction> actions() {
     return [
       DailyAction(
-        id: 'rec-1-2026-01-01',
+        id: 'rec-1-d1',
         goalId: 'rec-1',
-        actionDate: DateTime.utc(2026, 1, 1),
+        actionDate: _today(),
         plannedValue: 1,
         unit: 'session',
       ),
       DailyAction(
-        id: 'rec-1-2026-01-02',
+        id: 'rec-1-d2',
         goalId: 'rec-1',
-        actionDate: DateTime.utc(2026, 1, 2),
+        actionDate: _today().add(const Duration(days: 1)),
         plannedValue: 1,
         unit: 'session',
       ),
@@ -66,13 +71,13 @@ void main() {
     await goalRepository.saveGoal(recurringGoal());
     await actionRepository.generateMissing(actions());
 
-    await actionRepository.complete('rec-1-2026-01-01');
+    await actionRepository.complete('rec-1-d1');
     expect(
       (await goalRepository.getGoals()).single.status,
       GoalStatus.active,
     );
 
-    await actionRepository.complete('rec-1-2026-01-02');
+    await actionRepository.complete('rec-1-d2');
     expect(
       (await goalRepository.getGoals()).single.status,
       GoalStatus.completed,
@@ -82,14 +87,14 @@ void main() {
   test('undoing an action reopens a completed recurring goal', () async {
     await goalRepository.saveGoal(recurringGoal());
     await actionRepository.generateMissing(actions());
-    await actionRepository.complete('rec-1-2026-01-01');
-    await actionRepository.complete('rec-1-2026-01-02');
+    await actionRepository.complete('rec-1-d1');
+    await actionRepository.complete('rec-1-d2');
     expect(
       (await goalRepository.getGoals()).single.status,
       GoalStatus.completed,
     );
 
-    await actionRepository.undo('rec-1-2026-01-02');
+    await actionRepository.undo('rec-1-d2');
     expect(
       (await goalRepository.getGoals()).single.status,
       GoalStatus.active,

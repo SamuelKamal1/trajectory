@@ -1,0 +1,192 @@
+Trajectory: no extra session after editing a habit with a completed session (delta)
+Base: main aabcd33 + closed-today patch + trajectory-habit-end-date-and-status-v2 (already applied). Contains ONLY this fix.
+(The full v3 file already includes this and is for anyone who has not applied v2. Do not apply both.)
+
+CHECK:   git apply --check trajectory-habit-rename-after-complete-delta-v1.patch.txt
+APPLY:   git apply trajectory-habit-rename-after-complete-delta-v1.patch.txt
+CRLF?    git apply --ignore-whitespace trajectory-habit-rename-after-complete-delta-v1.patch.txt
+REVERT:  git apply -R trajectory-habit-rename-after-complete-delta-v1.patch.txt
+
+COMMIT MESSAGE:
+fix(habits): keep today closed when recalculating a habit after an edit
+
+- The edit screen recalculates the goal after saving; for a habit it replanned from today and added a second row next to the session completed today
+- Start the recalculation tomorrow when today already has a completed or skipped session of the habit
+- Add tests that run the real edit sequence (save, then recalculate)
+
+CHANGES
+1. daily_action_cubit.dart _calculateGoal (habit branch): closed today (completed or skipped) = replan from tomorrow.
+2. NEW test/rename_after_complete_test.dart (11 tests: rename, notes, category, 1/Daily and 2/Daily, ongoing and dated, completed and skipped, nothing done, frequency change still starts tomorrow).
+
+VERIFIED (debug / unit / widget tests only, no handset): the 11 tests fail without the fix (all but nothing-done) and pass with it; full suite passes except the 4 backup goldens and promo_screenshots (fails on base too); screenshot_test 96 pass.
+NOT VERIFIED: a real device, his data (a duplicate row already created stays; skip or delete it).
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+index b29e82a..1e7af61 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+@@ -539,6 +539,19 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       if (goalStart.isAfter(startDate)) {
+         startDate = goalStart;
+       }
++      // Once today has a completed or skipped session it is closed: it
++      // stays as it is and only tomorrow onwards is replanned. Replanning
++      // from today put a second session next to the finished one.
++      if (startDate == today) {
++        final todayRows = await _actionRepository.getForDate(today);
++        final closedToday = todayRows.any(
++          (a) =>
++              a.goalId == goal.id &&
++              (a.status == DailyActionStatus.completed ||
++                  a.status == DailyActionStatus.skipped),
++        );
++        if (closedToday) startDate = today.add(const Duration(days: 1));
++      }
+       // A habit with no end date is replanned into a rolling window that
+       // always reaches the horizon; a finite one stops at its end date.
+       final endDate = _horizon.planningEnd(goal, now);
+diff --git a/test/rename_after_complete_test.dart b/test/rename_after_complete_test.dart
+new file mode 100644
+index 0000000..55fe981
+--- /dev/null
++++ b/test/rename_after_complete_test.dart
+@@ -0,0 +1,140 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++DateTime day(int offset) => today().add(Duration(days: offset));
++
++Goal habit({
++  String title = 'Read',
++  String description = '',
++  DateTime? end,
++  int frequency = 1,
++  int startOffset = 0,
++}) => Goal(
++  id: 'h',
++  title: title,
++  description: description,
++  type: GoalType.recurring,
++  startDate: day(startOffset),
++  endDate: end,
++  frequency: frequency,
++  period: GoalPeriod.daily,
++);
++
++/// The edit screen saves the goal and then asks the daily list to
++/// recalculate it. Both steps must leave the sessions alone on a rename.
++void main() {
++  late File databaseFile;
++  late GoalDatabase database;
++  late SqliteGoalRepository goals;
++  late SqliteDailyActionRepository actions;
++  late GoalCubit goalCubit;
++  late DailyActionCubit dailyCubit;
++
++  setUp(() {
++    databaseFile = File(
++      '${Directory.systemTemp.path}${Platform.pathSeparator}'
++      'trajectory-rename-${DateTime.now().microsecondsSinceEpoch}.db',
++    );
++    database = GoalDatabase(databasePath: databaseFile.path);
++    goals = SqliteGoalRepository(database: database);
++    actions = SqliteDailyActionRepository(database: database);
++    goalCubit = GoalCubit(repository: goals, actionRepository: actions);
++    dailyCubit = DailyActionCubit(
++      goalRepository: goals,
++      actionRepository: actions,
++    );
++  });
++
++  tearDown(() async {
++    await database.close();
++    if (databaseFile.existsSync()) await databaseFile.delete();
++  });
++
++  Future<List<String>> snapshot() async => [
++    for (final a in await actions.getForGoal('h')) '${a.id}|${a.status.value}',
++  ];
++
++  Future<void> rename(Goal edited) async {
++    await goalCubit.updateGoal(edited);
++    final saved = goalCubit.state.goals.firstWhere((g) => g.id == 'h');
++    await dailyCubit.recalculateGoal(saved);
++  }
++
++  final cases = <String, Goal Function()>{
++    '1/Daily ongoing': () => habit(),
++    '1/Daily ending in 10 days': () => habit(end: day(10)),
++    '2/Daily ongoing, started 5 days ago': () =>
++        habit(frequency: 2, startOffset: -5),
++  };
++
++  for (final entry in cases.entries) {
++    for (final state in ['completed', 'skipped']) {
++      test(
++        'renaming ${entry.key} after $state today adds no session',
++        () async {
++          final goal = entry.value();
++          await goalCubit.addGoal(goal);
++          final first = (await actions.getForGoal(
++            'h',
++          )).firstWhere((a) => a.actionDate == today());
++          state == 'completed'
++              ? await actions.complete(first.id)
++              : await actions.skip(first.id);
++          final before = await snapshot();
++
++          await rename(goal.copyWith(title: 'Renamed'));
++
++          expect(await snapshot(), before);
++        },
++      );
++    }
++
++    test('renaming ${entry.key} with nothing done changes no rows', () async {
++      final goal = entry.value();
++      await goalCubit.addGoal(goal);
++      final before = await snapshot();
++      await rename(goal.copyWith(title: 'Renamed'));
++      expect(await snapshot(), before);
++    });
++  }
++
++  test(
++    'editing the notes or category after completing adds no session',
++    () async {
++      final goal = habit();
++      await goalCubit.addGoal(goal);
++      await actions.complete((await actions.getForGoal('h')).first.id);
++      final before = await snapshot();
++
++      await rename(goal.copyWith(description: 'new notes'));
++      await rename(goal.copyWith(category: 'Health'));
++
++      expect(await snapshot(), before);
++    },
++  );
++
++  test('a frequency change after completing still starts tomorrow', () async {
++    await goalCubit.addGoal(habit());
++    final first = (await actions.getForGoal('h')).first;
++    await actions.complete(first.id);
++
++    await rename(habit(frequency: 2));
++
++    final all = await actions.getForGoal('h');
++    expect(all.where((a) => a.actionDate == today()).length, 1);
++    expect(all.where((a) => a.actionDate == day(1)).length, 2);
++  });
++}

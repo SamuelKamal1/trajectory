@@ -49,16 +49,24 @@ class SqliteGoalRepository implements GoalRepository {
         where: "goal_id = ? AND action_date < ? AND status = 'completed'",
         whereArgs: [goal.id, today.toIso8601String()],
       );
+      // A skipped session was set aside on purpose, so it is neither due
+      // nor missed: it leaves the rate. Missed sessions still count.
+      final skipped = await (await _db).query(
+        'daily_actions',
+        where: "goal_id = ? AND action_date < ? AND status = 'skipped'",
+        whereArgs: [goal.id, today.toIso8601String()],
+      );
+      final dueCount = (due.length - skipped.length).clamp(0, due.length);
       // A habit with nothing due yet has no rate to report: zero due
       // sessions is reported as a dash by the screens instead of a
       // misleading 100%.
-      final value = due.isEmpty
+      final value = dueCount == 0
           ? 0.0
-          : (completed.length / due.length).clamp(0.0, 1.0).toDouble();
+          : (completed.length / dueCount).clamp(0.0, 1.0).toDouble();
       result.add(
         goal.copyWith(
           adherenceRate: value,
-          adherenceDueSessions: due.length,
+          adherenceDueSessions: dueCount,
         ),
       );
     }
@@ -174,6 +182,59 @@ class SqliteGoalRepository implements GoalRepository {
         }
       }
       await splitPendingUnitActions(tx);
+    });
+  }
+
+  /// Saves a habit edit that kept its schedule, without touching the
+  /// sessions it already has. Open rows after [trimAfter] (the new end
+  /// date) are removed; when the plan reaches past the last existing row,
+  /// only the rows after that last row, from today on, are added. Today's
+  /// and earlier rows, and every completed or skipped row, stay as they
+  /// are, and no day gets a second row from this call.
+  Future<void> saveHabitEdit(
+    Goal goal, {
+    required List<DailyAction> plannedActions,
+    DateTime? trimAfter,
+  }) async {
+    final db = await database;
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    await db.transaction((tx) async {
+      await tx.update(
+        'goals',
+        goal.toMap(),
+        where: 'id = ?',
+        whereArgs: [goal.id],
+      );
+      if (trimAfter != null) {
+        final end = DateTime.utc(trimAfter.year, trimAfter.month, trimAfter.day);
+        await tx.delete(
+          'daily_actions',
+          where:
+              "goal_id = ? AND action_date > ? AND status IN ('planned', 'missed', 'rescheduled')",
+          whereArgs: [goal.id, end.toIso8601String()],
+        );
+      }
+      final lastRows = await tx.rawQuery(
+        'SELECT MAX(action_date) AS last_date FROM daily_actions WHERE goal_id = ?',
+        [goal.id],
+      );
+      final lastValue = lastRows.first['last_date'] as String?;
+      final last = lastValue == null ? null : DateTime.tryParse(lastValue);
+      for (final action in plannedActions) {
+        final date = DateTime.utc(
+          action.actionDate.year,
+          action.actionDate.month,
+          action.actionDate.day,
+        );
+        if (date.isBefore(today)) continue;
+        if (last != null && !date.isAfter(last)) continue;
+        await tx.insert(
+          'daily_actions',
+          action.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
     });
   }
 

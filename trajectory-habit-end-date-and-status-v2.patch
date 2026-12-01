@@ -1,0 +1,902 @@
+Trajectory: habit end-date sessions + ended habits complete + status/adherence rules (v2)
+Base: main aabcd33 + the closed-today patch (trajectory-fix-closed-today-and-tests-v2-nogoldens). ONE patch with everything new.
+The earlier trajectory-habit-end-date-sessions-v1.patch.txt is VOID: do not apply it with this one. (If v1 is already applied, ask for the delta-on-top version.)
+
+CHECK:   git apply --check trajectory-habit-end-date-and-status-v2.patch.txt
+APPLY:   git apply trajectory-habit-end-date-and-status-v2.patch.txt
+CRLF?    git apply --ignore-whitespace trajectory-habit-end-date-and-status-v2.patch.txt
+REVERT:  git apply -R trajectory-habit-end-date-and-status-v2.patch.txt
+
+COMMIT MESSAGE:
+fix(habits): keep sessions on edits, complete ended habits, refine status rules
+
+- Edits that keep the schedule (title, notes, ongoing <-> end date) leave existing sessions untouched: trim only open rows after a new end date, extend only past the last row
+- Keep today closed when a habit ends today after a completed or skipped session
+- Complete a habit with an end date once the end date has passed, even with missed sessions; keep it completed on undo
+- Leave skipped sessions out of a habit's adherence rate (missed still counts)
+- Show an unfinished quantity goal past its deadline as Off track instead of At risk
+- Add regression tests; use relative dates in recurring_completion_test
+
+CHANGES
+1. goal_cubit.dart updateGoal: same habit schedule (frequency, period, duration, weekdays, start date) = no replan, saved through new saveHabitEdit.
+2. goal_repository.dart saveHabitEdit: deletes open rows (planned/missed/rescheduled) after the new end date, adds plan rows only after the last existing row and from today on.
+3. goal_cubit.dart: a closed today (completed/skipped) stays closed for every habit edit, so ending a habit today adds no second session.
+4. goal_cubit.dart _ensureRecurringTargets: end date before today = Completed on load.
+5. daily_action_repository.dart: undo does not reopen a habit whose end date has passed.
+6. goal_repository.dart adherence: skipped sessions before today leave both the due count and the rate. 2 completed + 1 skipped = 100%. Missed still counts. All skipped = dash (nothing due).
+7. goal_state.dart scheduleStatus: unfinished quantity goal with a deadline before today = Off track. Deadline today..7 days away and behind = At risk (unchanged). Habits never show At risk (unchanged). No UI wording change.
+8. NEW tests: test/habit_end_date_test.dart, test/adherence_skipped_test.dart (adherence, status, banner average).
+9. CHANGED test: test/recurring_completion_test.dart (hard-coded Jan 2026 dates replaced with today-relative dates, which the end-date rule broke).
+No previews/golden files changed. Frequency/period changes still replan future days. Quantity goal edits are unchanged.
+
+VERIFIED (debug / unit / widget tests only, no handset, no release build): fresh clone of base, apply --check, apply, new tests pass, revert clean. Full suite: all pass except the 4 backup goldens (you regenerate them) and promo_screenshots "promo daily actions en" (fails on the base too). screenshot_test 96 pass. analyze: no new issues.
+NOT VERIFIED: a real device, existing data on your phone, weekly/monthly conversions on real data, quantity goal edits, the completion dialog.
+diff --git a/lib/features/Goals/data/repositories/daily_action_repository.dart b/lib/features/Goals/data/repositories/daily_action_repository.dart
+index 1abd963..aabfb49 100644
+--- a/lib/features/Goals/data/repositories/daily_action_repository.dart
++++ b/lib/features/Goals/data/repositories/daily_action_repository.dart
+@@ -577,6 +577,14 @@ class SqliteDailyActionRepository implements DailyActionRepository {
+     final row = rows.single;
+     if (row['type'] != GoalType.recurring.value) return;
+     if (row['status'] != GoalStatus.completed.value) return;
++    // A habit whose end date has passed stays finished: undoing one of its
++    // sessions changes its adherence, not the fact that it ended.
++    final endDate = DateTime.tryParse('${row['end_date'] ?? ''}');
++    if (endDate != null) {
++      final now = DateTime.now();
++      final today = DateTime.utc(now.year, now.month, now.day);
++      if (_calendarDate(endDate).isBefore(today)) return;
++    }
+     await database.update(
+       'goals',
+       {
+diff --git a/lib/features/Goals/data/repositories/goal_repository.dart b/lib/features/Goals/data/repositories/goal_repository.dart
+index 67cd2d3..b0ccc8f 100644
+--- a/lib/features/Goals/data/repositories/goal_repository.dart
++++ b/lib/features/Goals/data/repositories/goal_repository.dart
+@@ -49,16 +49,24 @@ class SqliteGoalRepository implements GoalRepository {
+         where: "goal_id = ? AND action_date < ? AND status = 'completed'",
+         whereArgs: [goal.id, today.toIso8601String()],
+       );
++      // A skipped session was set aside on purpose, so it is neither due
++      // nor missed: it leaves the rate. Missed sessions still count.
++      final skipped = await (await _db).query(
++        'daily_actions',
++        where: "goal_id = ? AND action_date < ? AND status = 'skipped'",
++        whereArgs: [goal.id, today.toIso8601String()],
++      );
++      final dueCount = (due.length - skipped.length).clamp(0, due.length);
+       // A habit with nothing due yet has no rate to report: zero due
+       // sessions is reported as a dash by the screens instead of a
+       // misleading 100%.
+-      final value = due.isEmpty
++      final value = dueCount == 0
+           ? 0.0
+-          : (completed.length / due.length).clamp(0.0, 1.0).toDouble();
++          : (completed.length / dueCount).clamp(0.0, 1.0).toDouble();
+       result.add(
+         goal.copyWith(
+           adherenceRate: value,
+-          adherenceDueSessions: due.length,
++          adherenceDueSessions: dueCount,
+         ),
+       );
+     }
+@@ -177,6 +185,59 @@ class SqliteGoalRepository implements GoalRepository {
+     });
+   }
+ 
++  /// Saves a habit edit that kept its schedule, without touching the
++  /// sessions it already has. Open rows after [trimAfter] (the new end
++  /// date) are removed; when the plan reaches past the last existing row,
++  /// only the rows after that last row, from today on, are added. Today's
++  /// and earlier rows, and every completed or skipped row, stay as they
++  /// are, and no day gets a second row from this call.
++  Future<void> saveHabitEdit(
++    Goal goal, {
++    required List<DailyAction> plannedActions,
++    DateTime? trimAfter,
++  }) async {
++    final db = await database;
++    final now = DateTime.now();
++    final today = DateTime.utc(now.year, now.month, now.day);
++    await db.transaction((tx) async {
++      await tx.update(
++        'goals',
++        goal.toMap(),
++        where: 'id = ?',
++        whereArgs: [goal.id],
++      );
++      if (trimAfter != null) {
++        final end = DateTime.utc(trimAfter.year, trimAfter.month, trimAfter.day);
++        await tx.delete(
++          'daily_actions',
++          where:
++              "goal_id = ? AND action_date > ? AND status IN ('planned', 'missed', 'rescheduled')",
++          whereArgs: [goal.id, end.toIso8601String()],
++        );
++      }
++      final lastRows = await tx.rawQuery(
++        'SELECT MAX(action_date) AS last_date FROM daily_actions WHERE goal_id = ?',
++        [goal.id],
++      );
++      final lastValue = lastRows.first['last_date'] as String?;
++      final last = lastValue == null ? null : DateTime.tryParse(lastValue);
++      for (final action in plannedActions) {
++        final date = DateTime.utc(
++          action.actionDate.year,
++          action.actionDate.month,
++          action.actionDate.day,
++        );
++        if (date.isBefore(today)) continue;
++        if (last != null && !date.isAfter(last)) continue;
++        await tx.insert(
++          'daily_actions',
++          action.toMap(),
++          conflictAlgorithm: ConflictAlgorithm.ignore,
++        );
++      }
++    });
++  }
++
+   @override
+   Future<void> deleteGoal(String id) async {
+     await (await _db).delete('goals', where: 'id = ?', whereArgs: [id]);
+diff --git a/lib/features/Goals/presentation/bloc/goal_cubit.dart b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+index 9df8b19..52f192e 100644
+--- a/lib/features/Goals/presentation/bloc/goal_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+@@ -85,6 +85,28 @@ class GoalCubit extends Cubit<GoalState> {
+       if (existing?.needsReview ?? false) {
+         throw StateError('progressNeedsReview');
+       }
++      // An edit that does not change a habit's schedule must not add or
++      // remove sessions: the rows stay as they are and only the end date
++      // trims or extends them.
++      final repo = _repository;
++      if (existing != null &&
++          repo is SqliteGoalRepository &&
++          _keepsHabitSessions(existing, goal)) {
++        final plan = _planIfSupported(goal, forUpdate: true);
++        await repo.saveHabitEdit(
++          _goalWithPlanTarget(goal, plan),
++          plannedActions: plan?.actions ?? const [],
++          trimAfter: goal.endDate,
++        );
++        emit(
++          state.copyWith(
++            status: GoalStatusState.loaded,
++            goals: await _repository.getGoals(),
++            clearError: true,
++          ),
++        );
++        return;
++      }
+       // Match the skip planner's closed-today rule: once today has a
+       // completed or skipped action, today's rows stay as they are and
+       // only tomorrow onwards is replanned. Without this, editing a goal
+@@ -113,14 +135,17 @@ class GoalCubit extends Cubit<GoalState> {
+                   (sum, a) => sum + a.plannedValue - a.completedValue,
+                 )
+           : 0.0;
+-      // The rule only applies when there is a future day to plan into.
+-      // With the deadline on today itself, remaining work has nowhere
+-      // else to go, so today is replanned as before. A habit with no end
+-      // date always has a future day, so it follows the rule too: without
+-      // it, saving any edit after completing today added a second session.
++      // A quantity goal only keeps today closed when there is a future day
++      // to plan into: with the deadline on today itself, remaining work has
++      // nowhere else to go, so today is replanned as before. A habit has no
++      // amount to move, only a fixed number of sessions per day, so a
++      // closed today always stays closed, even when the habit ends today or
++      // has no end date. Without it, saving an edit after completing today
++      // (or giving an ongoing habit an end date of today) added a second
++      // session.
+       final goalEnd = goal.deadline ?? goal.endDate;
+       final tomorrow = today.add(const Duration(days: 1));
+-      final hasFutureDay = RecurringHorizon.isOngoing(goal)
++      final hasFutureDay = goal.type == GoalType.recurring
+           ? true
+           : goalEnd != null && !_calendarDate(goalEnd).isBefore(tomorrow);
+       final keepClosedToday = closedToday && hasFutureDay;
+@@ -166,6 +191,29 @@ class GoalCubit extends Cubit<GoalState> {
+     }, goalType: goal.type);
+   }
+ 
++  /// True when [edited] is the same habit schedule as [existing]: only
++  /// text, the end date or the like changed, not how many sessions happen
++  /// or when they start.
++  bool _keepsHabitSessions(Goal existing, Goal edited) {
++    if (existing.type != GoalType.recurring ||
++        edited.type != GoalType.recurring) {
++      return false;
++    }
++    if (existing.frequency != edited.frequency ||
++        existing.period != edited.period ||
++        existing.durationMinutes != edited.durationMinutes ||
++        _calendarDate(existing.startDate) != _calendarDate(edited.startDate)) {
++      return false;
++    }
++    final a = [...existing.availableWeekdays]..sort();
++    final b = [...edited.availableWeekdays]..sort();
++    if (a.length != b.length) return false;
++    for (var i = 0; i < a.length; i++) {
++      if (a[i] != b[i]) return false;
++    }
++    return true;
++  }
++
+   Goal _goalWithPlanTarget(Goal goal, GoalPlanningResult? plan) {
+     if (goal.type != GoalType.recurring || plan == null) {
+       if (goal.type == GoalType.quantitative &&
+@@ -213,6 +261,17 @@ class GoalCubit extends Cubit<GoalState> {
+       // finishes that way: its window only ever runs out until the next
+       // refresh, which is not the habit ending.
+       if (goal.status == GoalStatus.active && goal.endDate != null) {
++        // A habit whose end date has passed is finished, whatever is left
++        // open: missed sessions stay in its history and in its adherence,
++        // but they no longer keep it active.
++        if (_calendarDate(goal.endDate!).isBefore(
++          _calendarDate(DateTime.now()),
++        )) {
++          final done = goal.copyWith(status: GoalStatus.completed);
++          await _repository.saveGoal(done);
++          updatedGoals[updatedGoals.indexOf(goal)] = done;
++          continue;
++        }
+         // Counts only: the goal's rows are not read here, so a habit with
+         // years of history costs the same as a new one.
+         final repository = _actionRepository;
+diff --git a/lib/features/Goals/presentation/bloc/goal_state.dart b/lib/features/Goals/presentation/bloc/goal_state.dart
+index 53fb983..3174060 100644
+--- a/lib/features/Goals/presentation/bloc/goal_state.dart
++++ b/lib/features/Goals/presentation/bloc/goal_state.dart
+@@ -154,6 +154,9 @@ class GoalState {
+       return GoalScheduleStatus.onTrack;
+     }
+     final daysUntilDue = _calendarDate(dueDate).difference(today).inDays;
++    // A deadline that has already passed is not "at risk" any more: the
++    // goal missed it, so it is off track.
++    if (daysUntilDue < 0) return GoalScheduleStatus.offTrack;
+     return daysUntilDue <= 7
+         ? GoalScheduleStatus.atRisk
+         : GoalScheduleStatus.offTrack;
+diff --git a/test/adherence_skipped_test.dart b/test/adherence_skipped_test.dart
+new file mode 100644
+index 0000000..8ffde04
+--- /dev/null
++++ b/test/adherence_skipped_test.dart
+@@ -0,0 +1,251 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/l10n/app_localizations.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
++
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++DateTime day(int offset) => today().add(Duration(days: offset));
++
++void main() {
++  late File databaseFile;
++  late GoalDatabase database;
++  late SqliteGoalRepository goals;
++  late SqliteDailyActionRepository actions;
++
++  setUp(() {
++    databaseFile = File(
++      '${Directory.systemTemp.path}${Platform.pathSeparator}'
++      'trajectory-adherence-${DateTime.now().microsecondsSinceEpoch}.db',
++    );
++    database = GoalDatabase(databasePath: databaseFile.path);
++    goals = SqliteGoalRepository(database: database);
++    actions = SqliteDailyActionRepository(database: database);
++  });
++
++  tearDown(() async {
++    await database.close();
++    if (databaseFile.existsSync()) await databaseFile.delete();
++  });
++
++  Future<List<DailyAction>> rows() => actions.getForGoal('h');
++
++  Future<String> idOn(int offset) async =>
++      (await rows()).firstWhere((a) => a.actionDate == day(offset)).id;
++
++  /// A 1/Daily habit that started 3 days ago: sessions on -3, -2, -1.
++  Future<Goal> seed({
++    required Set<int> completed,
++    Set<int> skipped = const {},
++    DateTime? end,
++  }) async {
++    await goals.saveGoal(
++      Goal(
++        id: 'h',
++        title: 'H',
++        type: GoalType.recurring,
++        startDate: day(-3),
++        endDate: end,
++        frequency: 1,
++        period: GoalPeriod.daily,
++      ),
++    );
++    await actions.generateMissing(
++      GoalPlanningService()
++          .planRecurring(
++            goalId: 'h',
++            startDate: day(-3),
++            endDate: day(2),
++            frequency: 1,
++            period: GoalPeriod.daily,
++          )
++          .actions,
++    );
++    for (final d in completed) {
++      await actions.complete(await idOn(d));
++    }
++    for (final d in skipped) {
++      await actions.skip(await idOn(d));
++    }
++    await actions.markMissedBefore(today());
++    return (await goals.getGoals()).single;
++  }
++
++  group('skipped sessions in the adherence rate', () {
++    test('2 completed + 1 skipped is 100%', () async {
++      final goal = await seed(completed: {-3, -2}, skipped: {-1});
++      expect(goal.adherenceRate, 1.0);
++      expect(goal.adherenceDueSessions, 2);
++      expect(goal.progress, 1.0);
++    });
++
++    test('2 completed + 1 missed is still 2/3', () async {
++      final goal = await seed(completed: {-3, -2});
++      expect(goal.adherenceRate, closeTo(2 / 3, 0.001));
++      expect(goal.adherenceDueSessions, 3);
++    });
++
++    test('1 completed + 1 skipped + 1 missed is 1/2', () async {
++      final goal = await seed(completed: {-3}, skipped: {-2});
++      expect(goal.adherenceRate, closeTo(0.5, 0.001));
++      expect(goal.adherenceDueSessions, 2);
++    });
++
++    test(
++      'every past session skipped shows no rate, like nothing due',
++      () async {
++        final goal = await seed(completed: {}, skipped: {-3, -2, -1});
++        expect(goal.adherenceDueSessions, 0);
++        expect(goal.showsAdherenceDash, isTrue);
++        expect(goal.progress, 0);
++      },
++    );
++
++    test(
++      'a skipped session today is not before today and changes nothing',
++      () async {
++        await seed(completed: {-3, -2, -1});
++        await actions.skip(await idOn(0));
++        final goal = (await goals.getGoals()).single;
++        expect(goal.adherenceRate, 1.0);
++        expect(goal.adherenceDueSessions, 3);
++      },
++    );
++
++    test('an ended habit keeps the real rate once completed', () async {
++      final goal = await seed(completed: {-3, -2}, end: day(-1));
++      expect(goal.adherenceRate, closeTo(2 / 3, 0.001));
++    });
++
++    test('2 completed + 1 skipped is On track, 2/3 is Off track', () async {
++      const state = GoalState();
++      final skippedGoal = await seed(completed: {-3, -2}, skipped: {-1});
++      expect(state.scheduleStatus(skippedGoal), GoalScheduleStatus.onTrack);
++      await actions.undo(await idOn(-2));
++      final behind = (await goals.getGoals()).single;
++      expect(state.scheduleStatus(behind), GoalScheduleStatus.offTrack);
++    });
++  });
++
++  group('goals banner average', () {
++    Goal quantity(double current) => Goal(
++      id: 'q',
++      title: 'Q',
++      type: GoalType.quantitative,
++      startDate: today(),
++      deadline: day(10),
++      targetValue: 10,
++      currentValue: current,
++      unit: 'pages',
++    );
++
++    Future<void> pumpBanner(WidgetTester tester, List<Goal> list) =>
++        tester.pumpWidget(
++          MaterialApp(
++            localizationsDelegates: appLocalizationsDelegates,
++            supportedLocales: AppLocalizations.supportedLocales,
++            home: Scaffold(body: GoalsBanner(goals: list)),
++          ),
++        );
++
++    testWidgets('a skipped session lifts a habit to 100% in the average', (
++      tester,
++    ) async {
++      late Goal habit;
++      await tester.runAsync(() async {
++        habit = await seed(completed: {-3, -2}, skipped: {-1});
++      });
++      await pumpBanner(tester, [habit, quantity(5)]);
++      expect(find.text('0 completed • 75% average progress'), findsOneWidget);
++    });
++
++    testWidgets('a missed session still drags the average', (tester) async {
++      late Goal habit;
++      await tester.runAsync(() async {
++        habit = await seed(completed: {-3, -2});
++      });
++      await pumpBanner(tester, [habit, quantity(5)]);
++      expect(find.text('0 completed • 58% average progress'), findsOneWidget);
++    });
++
++    testWidgets('a fully skipped habit is left out of the average', (
++      tester,
++    ) async {
++      late Goal habit;
++      await tester.runAsync(() async {
++        habit = await seed(completed: {}, skipped: {-3, -2, -1});
++      });
++      await pumpBanner(tester, [habit, quantity(5)]);
++      expect(find.text('0 completed • 50% average progress'), findsOneWidget);
++    });
++  });
++
++  group('quantity goal past its deadline', () {
++    Goal quantity({required DateTime due, double current = 2}) => Goal(
++      id: 'q',
++      title: 'Q',
++      type: GoalType.quantitative,
++      startDate: day(-20),
++      deadline: due,
++      targetValue: 10,
++      currentValue: current,
++      unit: 'pages',
++    );
++    const state = GoalState();
++
++    test('unfinished after the deadline is Off track, not At risk', () {
++      expect(
++        state.scheduleStatus(quantity(due: day(-1))),
++        GoalScheduleStatus.offTrack,
++      );
++      expect(
++        state.scheduleStatus(quantity(due: day(-5))),
++        GoalScheduleStatus.offTrack,
++      );
++    });
++
++    test('behind with the deadline today or within a week is At risk', () {
++      expect(
++        state.scheduleStatus(quantity(due: day(0))),
++        GoalScheduleStatus.atRisk,
++      );
++      expect(
++        state.scheduleStatus(quantity(due: day(7))),
++        GoalScheduleStatus.atRisk,
++      );
++    });
++
++    test('behind with more than a week left is Off track', () {
++      expect(
++        state.scheduleStatus(quantity(due: day(8))),
++        GoalScheduleStatus.offTrack,
++      );
++    });
++
++    test('a finished goal past its deadline is still Completed', () {
++      expect(
++        state.scheduleStatus(quantity(due: day(-1), current: 10)),
++        GoalScheduleStatus.completed,
++      );
++    });
++
++    test('on schedule is On track', () {
++      expect(
++        state.scheduleStatus(quantity(due: day(10), current: 9)),
++        GoalScheduleStatus.onTrack,
++      );
++    });
++  });
++}
+diff --git a/test/habit_end_date_test.dart b/test/habit_end_date_test.dart
+new file mode 100644
+index 0000000..a57de5d
+--- /dev/null
++++ b/test/habit_end_date_test.dart
+@@ -0,0 +1,294 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++DateTime day(int offset) => today().add(Duration(days: offset));
++
++Goal habit({
++  DateTime? end,
++  DateTime? start,
++  String title = 'Read',
++  String? description,
++}) => Goal(
++  id: 'habit-1',
++  title: title,
++  description: description ?? '',
++  type: GoalType.recurring,
++  startDate: start ?? today(),
++  endDate: end,
++  frequency: 1,
++  period: GoalPeriod.daily,
++);
++
++void main() {
++  late File databaseFile;
++  late GoalDatabase database;
++  late SqliteGoalRepository goals;
++  late SqliteDailyActionRepository actions;
++  late GoalCubit cubit;
++
++  setUp(() {
++    databaseFile = File(
++      '${Directory.systemTemp.path}${Platform.pathSeparator}'
++      'trajectory-end-date-${DateTime.now().microsecondsSinceEpoch}.db',
++    );
++    database = GoalDatabase(databasePath: databaseFile.path);
++    goals = SqliteGoalRepository(database: database);
++    actions = SqliteDailyActionRepository(database: database);
++    cubit = GoalCubit(repository: goals, actionRepository: actions);
++  });
++
++  tearDown(() async {
++    await database.close();
++    if (databaseFile.existsSync()) await databaseFile.delete();
++  });
++
++  Future<List<DailyAction>> on(int offset) async => (await actions.getForGoal(
++    'habit-1',
++  )).where((a) => a.actionDate == day(offset)).toList();
++
++  /// A habit that ended 1 day ago, with three daily sessions of history.
++  Future<void> seedEnded({required Set<int> completedDays}) async {
++    await goals.saveGoal(habit(start: day(-3), end: day(-1)));
++    await actions.generateMissing(
++      GoalPlanningService()
++          .planRecurring(
++            goalId: 'habit-1',
++            startDate: day(-3),
++            endDate: day(-1),
++            frequency: 1,
++            period: GoalPeriod.daily,
++          )
++          .actions,
++    );
++    for (final offset in completedDays) {
++      await actions.complete((await on(offset)).single.id);
++    }
++    await actions.markMissedBefore(today());
++  }
++
++  Future<Goal> loaded() async {
++    await cubit.loadGoals();
++    return cubit.state.goals.single;
++  }
++
++  group('giving an ongoing habit an end date', () {
++    for (final state in ['completed', 'skipped']) {
++      test('ending today after $state today adds no second session', () async {
++        await cubit.addGoal(habit());
++        final first = (await on(0)).single;
++        state == 'completed'
++            ? await actions.complete(first.id)
++            : await actions.skip(first.id);
++
++        await cubit.updateGoal(habit(end: day(0)));
++
++        final rows = await actions.getForGoal('habit-1');
++        expect(rows.length, 1);
++        expect(rows.single.id, first.id);
++      });
++    }
++
++    test('ending today with nothing done keeps one session', () async {
++      await cubit.addGoal(habit());
++      await cubit.updateGoal(habit(end: day(0)));
++      expect((await actions.getForGoal('habit-1')).length, 1);
++    });
++
++    test('ending in a week after completing today is 8 sessions', () async {
++      await cubit.addGoal(habit());
++      await actions.complete((await on(0)).single.id);
++      await cubit.updateGoal(habit(end: day(7)));
++      expect((await actions.getForGoal('habit-1')).length, 8);
++      expect((await on(0)).length, 1);
++    });
++
++    test('ending tomorrow after completing today is 2 sessions', () async {
++      await cubit.addGoal(habit());
++      await actions.complete((await on(0)).single.id);
++      await cubit.updateGoal(habit(end: day(1)));
++      expect((await actions.getForGoal('habit-1')).length, 2);
++    });
++  });
++
++  group('a habit whose end date has passed', () {
++    test('completes even with missed sessions', () async {
++      await seedEnded(completedDays: {-3, -2});
++      final goal = await loaded();
++      expect(goal.status, GoalStatus.completed);
++      expect((await on(-1)).single.status, DailyActionStatus.missed);
++    });
++
++    test('completes when every session was missed', () async {
++      await seedEnded(completedDays: {});
++      expect((await loaded()).status, GoalStatus.completed);
++    });
++
++    test('keeps its real adherence rate', () async {
++      await seedEnded(completedDays: {-3, -2});
++      final goal = await loaded();
++      expect(goal.adherenceRate, closeTo(2 / 3, 0.001));
++      expect(goal.adherenceDueSessions, 3);
++    });
++
++    test('is not reopened by undoing a session', () async {
++      await seedEnded(completedDays: {-3, -2});
++      await loaded();
++      await actions.undo((await on(-2)).single.id);
++      expect((await loaded()).status, GoalStatus.completed);
++      expect((await goals.getGoals()).single.status, GoalStatus.completed);
++    });
++
++    test('still completes the usual way when everything is done', () async {
++      await seedEnded(completedDays: {-3, -2, -1});
++      expect((await loaded()).status, GoalStatus.completed);
++    });
++  });
++
++  group('a habit that ends today or later', () {
++    test('ending today with open sessions stays active', () async {
++      await cubit.addGoal(habit(end: day(0)));
++      expect((await loaded()).status, GoalStatus.active);
++    });
++
++    test('ending in the future stays active with missed history', () async {
++      await goals.saveGoal(habit(start: day(-3), end: day(5)));
++      await actions.generateMissing(
++        GoalPlanningService()
++            .planRecurring(
++              goalId: 'habit-1',
++              startDate: day(-3),
++              endDate: day(5),
++              frequency: 1,
++              period: GoalPeriod.daily,
++            )
++            .actions,
++      );
++      await actions.markMissedBefore(today());
++      expect((await loaded()).status, GoalStatus.active);
++    });
++
++    test('undoing a session still reopens a completed habit', () async {
++      await cubit.addGoal(habit(end: day(0)));
++      final id = (await on(0)).single.id;
++      await actions.complete(id);
++      expect((await goals.getGoals()).single.status, GoalStatus.completed);
++      await actions.undo(id);
++      expect((await goals.getGoals()).single.status, GoalStatus.active);
++    });
++  });
++
++  Future<List<String>> snapshot() async => [
++    for (final a in await actions.getForGoal('habit-1'))
++      '${a.id}|${a.actionDate.toIso8601String()}|${a.status.value}',
++  ];
++
++  group('edits that keep the session count', () {
++    test('a title and notes edit leaves every row as it was', () async {
++      await cubit.addGoal(habit());
++      await actions.complete((await on(0)).single.id);
++      final before = await snapshot();
++      await cubit.updateGoal(habit(title: 'New', description: 'note'));
++      expect(await snapshot(), before);
++    });
++
++    test('a title edit on a dated habit leaves every row as it was', () async {
++      await cubit.addGoal(habit(end: day(10)));
++      await actions.skip((await on(0)).single.id);
++      final before = await snapshot();
++      await cubit.updateGoal(habit(end: day(10), title: 'New'));
++      expect(await snapshot(), before);
++    });
++
++    test('a title edit keeps a missed row from earlier days', () async {
++      await seedEnded(completedDays: {-3});
++      await goals.saveGoal(habit(start: day(-3), end: day(5)));
++      final before = await snapshot();
++      await cubit.updateGoal(habit(start: day(-3), end: day(5), title: 'New'));
++      expect(
++        (await snapshot()).where(
++          (r) => r.split('|')[1].compareTo(day(0).toIso8601String()) < 0,
++        ),
++        before.where(
++          (r) => r.split('|')[1].compareTo(day(0).toIso8601String()) < 0,
++        ),
++      );
++    });
++
++    for (final done in [false, true]) {
++      test(
++        'ongoing to a 7 day end trims only rows after it (done=$done)',
++        () async {
++          await cubit.addGoal(habit());
++          if (done) await actions.complete((await on(0)).single.id);
++          final before = await snapshot();
++          await cubit.updateGoal(habit(end: day(7)));
++          final after = await snapshot();
++          expect(after, before.sublist(0, 8));
++          for (var d = 0; d <= 7; d++) {
++            expect((await on(d)).length, 1);
++          }
++        },
++      );
++
++      test('dated to ongoing only extends the window (done=$done)', () async {
++        await cubit.addGoal(habit(end: day(7)));
++        if (done) await actions.complete((await on(0)).single.id);
++        final before = await snapshot();
++        await cubit.updateGoal(habit());
++        final after = await snapshot();
++        expect(after.sublist(0, before.length), before);
++        expect((await actions.getForGoal('habit-1')).last.actionDate, day(90));
++        for (var d = 0; d <= 90; d++) {
++          expect((await on(d)).length, 1, reason: 'day $d');
++        }
++      });
++    }
++
++    test('moving the end date later extends without touching rows', () async {
++      await cubit.addGoal(habit(end: day(3)));
++      await actions.complete((await on(0)).single.id);
++      final before = await snapshot();
++      await cubit.updateGoal(habit(end: day(6)));
++      final after = await snapshot();
++      expect(after.sublist(0, before.length), before);
++      expect(after.length, 7);
++    });
++
++    test('a completed session after the new end date is kept', () async {
++      await cubit.addGoal(habit(end: day(7)));
++      await actions.complete((await on(5)).single.id);
++      await cubit.updateGoal(habit(end: day(3)));
++      expect((await on(5)).single.status, DailyActionStatus.completed);
++      expect((await on(4)).length, 0);
++      expect((await on(6)).length, 0);
++    });
++
++    test('changing the session count still replans future days', () async {
++      await cubit.addGoal(habit());
++      await cubit.updateGoal(
++        Goal(
++          id: 'habit-1',
++          title: 'Read',
++          type: GoalType.recurring,
++          startDate: today(),
++          frequency: 2,
++          period: GoalPeriod.daily,
++        ),
++      );
++      expect((await on(0)).length, 2);
++      expect((await on(10)).length, 2);
++    });
++  });
++}
+diff --git a/test/recurring_completion_test.dart b/test/recurring_completion_test.dart
+index 59f6f04..822c0d9 100644
+--- a/test/recurring_completion_test.dart
++++ b/test/recurring_completion_test.dart
+@@ -8,6 +8,11 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
+ import 'package:trajectory/features/Goals/domain/domain.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ 
++DateTime _today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
+ void main() {
+   late File databaseFile;
+   late GoalDatabase database;
+@@ -36,8 +41,8 @@ void main() {
+       id: 'rec-1',
+       title: 'Gym',
+       type: GoalType.recurring,
+-      startDate: DateTime.utc(2026, 1, 1),
+-      endDate: DateTime.utc(2026, 1, 2),
++      startDate: _today(),
++      endDate: _today().add(const Duration(days: 1)),
+       frequency: 1,
+       period: GoalPeriod.daily,
+     );
+@@ -46,16 +51,16 @@ void main() {
+   List<DailyAction> actions() {
+     return [
+       DailyAction(
+-        id: 'rec-1-2026-01-01',
++        id: 'rec-1-d1',
+         goalId: 'rec-1',
+-        actionDate: DateTime.utc(2026, 1, 1),
++        actionDate: _today(),
+         plannedValue: 1,
+         unit: 'session',
+       ),
+       DailyAction(
+-        id: 'rec-1-2026-01-02',
++        id: 'rec-1-d2',
+         goalId: 'rec-1',
+-        actionDate: DateTime.utc(2026, 1, 2),
++        actionDate: _today().add(const Duration(days: 1)),
+         plannedValue: 1,
+         unit: 'session',
+       ),
+@@ -66,13 +71,13 @@ void main() {
+     await goalRepository.saveGoal(recurringGoal());
+     await actionRepository.generateMissing(actions());
+ 
+-    await actionRepository.complete('rec-1-2026-01-01');
++    await actionRepository.complete('rec-1-d1');
+     expect(
+       (await goalRepository.getGoals()).single.status,
+       GoalStatus.active,
+     );
+ 
+-    await actionRepository.complete('rec-1-2026-01-02');
++    await actionRepository.complete('rec-1-d2');
+     expect(
+       (await goalRepository.getGoals()).single.status,
+       GoalStatus.completed,
+@@ -82,14 +87,14 @@ void main() {
+   test('undoing an action reopens a completed recurring goal', () async {
+     await goalRepository.saveGoal(recurringGoal());
+     await actionRepository.generateMissing(actions());
+-    await actionRepository.complete('rec-1-2026-01-01');
+-    await actionRepository.complete('rec-1-2026-01-02');
++    await actionRepository.complete('rec-1-d1');
++    await actionRepository.complete('rec-1-d2');
+     expect(
+       (await goalRepository.getGoals()).single.status,
+       GoalStatus.completed,
+     );
+ 
+-    await actionRepository.undo('rec-1-2026-01-02');
++    await actionRepository.undo('rec-1-d2');
+     expect(
+       (await goalRepository.getGoals()).single.status,
+       GoalStatus.active,

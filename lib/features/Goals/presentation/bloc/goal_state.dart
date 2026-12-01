@@ -154,6 +154,9 @@ class GoalState {
       return GoalScheduleStatus.onTrack;
     }
     final daysUntilDue = _calendarDate(dueDate).difference(today).inDays;
+    // A deadline that has already passed is not "at risk" any more: the
+    // goal missed it, so it is off track.
+    if (daysUntilDue < 0) return GoalScheduleStatus.offTrack;
     return daysUntilDue <= 7
         ? GoalScheduleStatus.atRisk
         : GoalScheduleStatus.offTrack;

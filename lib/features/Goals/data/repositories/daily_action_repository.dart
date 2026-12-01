@@ -577,6 +577,14 @@ class SqliteDailyActionRepository implements DailyActionRepository {
     final row = rows.single;
     if (row['type'] != GoalType.recurring.value) return;
     if (row['status'] != GoalStatus.completed.value) return;
+    // A habit whose end date has passed stays finished: undoing one of its
+    // sessions changes its adherence, not the fact that it ended.
+    final endDate = DateTime.tryParse('${row['end_date'] ?? ''}');
+    if (endDate != null) {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      if (_calendarDate(endDate).isBefore(today)) return;
+    }
     await database.update(
       'goals',
       {
