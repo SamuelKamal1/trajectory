@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
@@ -15,6 +14,7 @@ import 'package:trajectory/features/Goals/data/repositories/daily_action_reposit
 import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 import 'package:trajectory/l10n/app_localizations.dart';
 
 /// Regression for the "moved to tomorrow" screens: Daily Actions and the goal
@@ -92,12 +92,7 @@ void main() {
       theme: ThemeData(fontFamily: 'Roboto'),
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: appLocalizationsDelegates,
       home: MultiBlocProvider(
         providers: [
           BlocProvider<GoalCubit>.value(value: gc),

@@ -2,9 +2,8 @@
 // limit (found from a real C# Course goal: 37 lessons left, limit 4, 9 days).
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -16,6 +15,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
 import 'package:trajectory/features/Goals/domain/domain.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
+import 'package:trajectory/core/locale/localization_delegates.dart';
 import 'package:trajectory/l10n/app_localizations.dart';
 
 GoalPlanningInput input({
@@ -272,12 +272,7 @@ void main() {
         MaterialApp(
           locale: locale,
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          localizationsDelegates: appLocalizationsDelegates,
           home: Scaffold(
             body: MultiBlocProvider(
               providers: [

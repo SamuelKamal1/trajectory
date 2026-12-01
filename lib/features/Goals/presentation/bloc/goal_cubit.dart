@@ -115,13 +115,15 @@ class GoalCubit extends Cubit<GoalState> {
           : 0.0;
       // The rule only applies when there is a future day to plan into.
       // With the deadline on today itself, remaining work has nowhere
-      // else to go, so today is replanned as before.
+      // else to go, so today is replanned as before. A habit with no end
+      // date always has a future day, so it follows the rule too: without
+      // it, saving any edit after completing today added a second session.
       final goalEnd = goal.deadline ?? goal.endDate;
       final tomorrow = today.add(const Duration(days: 1));
-      final keepClosedToday =
-          closedToday &&
-          goalEnd != null &&
-          !_calendarDate(goalEnd).isBefore(tomorrow);
+      final hasFutureDay = RecurringHorizon.isOngoing(goal)
+          ? true
+          : goalEnd != null && !_calendarDate(goalEnd).isBefore(tomorrow);
+      final keepClosedToday = closedToday && hasFutureDay;
       final plan = _planIfSupported(
         goal,
         forUpdate: true,

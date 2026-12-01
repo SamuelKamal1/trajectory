@@ -1,0 +1,320 @@
+Trajectory: closed-today fix for ongoing habits + fixes for 6 failing tests (v1)
+Base: main aabcd33 (v2 already applied). Contains ONLY the new changes.
+
+CHECK:   git apply --check trajectory-fix-closed-today-and-tests-v2-nogoldens.patch.txt
+APPLY:   git apply trajectory-fix-closed-today-and-tests-v2-nogoldens.patch.txt
+CRLF?    git apply --ignore-whitespace trajectory-fix-closed-today-and-tests-v2-nogoldens.patch.txt
+         (if binary parts fail with CRLF, set: git config core.autocrlf false, then retry)
+REVERT:  git apply -R trajectory-fix-closed-today-and-tests-v2-nogoldens.patch.txt
+
+COMMIT MESSAGE:
+fix(habits): keep today closed after editing a completed ongoing habit
+
+CHANGES
+1. lib/.../goal_cubit.dart updateGoal: ongoing habits (no end date) always have a future day, so keepClosedToday now applies. Before: complete today, then edit/save = a second session today.
+2. NEW test/ongoing_habit_closed_today_test.dart: 7 regression tests (title edit, save twice, frequency change, skipped session, etc). 4 of 7 fail without the fix.
+3. TEST-ONLY: moved_off_today, plan_shortfall, planned_time_label: material_ui import + appLocalizationsDelegates instead of flutter material + flutter_localizations (stale test).
+4. TEST-ONLY: overdue_window_widget: ensureVisible + pumpAndSettle before tapping "Show older" (stale test mechanics).
+Not included: pubspec.lock, test/failures/*, backup goldens (pending Samuel's result on his machine).
+
+VERIFIED (debug / unit / widget tests only, no handset, no release build): fresh clone of aabcd33, apply --check, apply, the 4 fixed tests + closed-today tests pass, full suite 355 passed + screenshot_test 96 passed, analyze: 6 pre-existing infos/warnings (none in lib), revert leaves a clean tree.
+NOT VERIFIED: real device, your machine's golden rendering, release mode.
+
+diff --git a/lib/features/Goals/presentation/bloc/goal_cubit.dart b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+index eb4d631..9df8b19 100644
+--- a/lib/features/Goals/presentation/bloc/goal_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+@@ -115,13 +115,15 @@ class GoalCubit extends Cubit<GoalState> {
+           : 0.0;
+       // The rule only applies when there is a future day to plan into.
+       // With the deadline on today itself, remaining work has nowhere
+-      // else to go, so today is replanned as before.
++      // else to go, so today is replanned as before. A habit with no end
++      // date always has a future day, so it follows the rule too: without
++      // it, saving any edit after completing today added a second session.
+       final goalEnd = goal.deadline ?? goal.endDate;
+       final tomorrow = today.add(const Duration(days: 1));
+-      final keepClosedToday =
+-          closedToday &&
+-          goalEnd != null &&
+-          !_calendarDate(goalEnd).isBefore(tomorrow);
++      final hasFutureDay = RecurringHorizon.isOngoing(goal)
++          ? true
++          : goalEnd != null && !_calendarDate(goalEnd).isBefore(tomorrow);
++      final keepClosedToday = closedToday && hasFutureDay;
+       final plan = _planIfSupported(
+         goal,
+         forUpdate: true,
+diff --git a/test/moved_off_today_test.dart b/test/moved_off_today_test.dart
+index 22fa242..1e74314 100644
+--- a/test/moved_off_today_test.dart
++++ b/test/moved_off_today_test.dart
+@@ -1,10 +1,9 @@
+ import 'dart:io';
+ import 'dart:typed_data';
+ 
+-import 'package:flutter/material.dart';
++import 'package:material_ui/material_ui.dart';
+ import 'package:flutter/services.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+-import 'package:flutter_localizations/flutter_localizations.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+@@ -15,6 +14,7 @@ import 'package:trajectory/features/Goals/data/repositories/daily_action_reposit
+ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
+ import 'package:trajectory/l10n/app_localizations.dart';
+ 
+ /// Regression for the "moved to tomorrow" screens: Daily Actions and the goal
+@@ -92,12 +92,7 @@ void main() {
+       theme: ThemeData(fontFamily: 'Roboto'),
+       locale: const Locale('en'),
+       supportedLocales: AppLocalizations.supportedLocales,
+-      localizationsDelegates: const [
+-        AppLocalizations.delegate,
+-        GlobalMaterialLocalizations.delegate,
+-        GlobalWidgetsLocalizations.delegate,
+-        GlobalCupertinoLocalizations.delegate,
+-      ],
++      localizationsDelegates: appLocalizationsDelegates,
+       home: MultiBlocProvider(
+         providers: [
+           BlocProvider<GoalCubit>.value(value: gc),
+diff --git a/test/ongoing_habit_closed_today_test.dart b/test/ongoing_habit_closed_today_test.dart
+new file mode 100644
+index 0000000..df83450
+--- /dev/null
++++ b/test/ongoing_habit_closed_today_test.dart
+@@ -0,0 +1,130 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++DateTime day(int offset) => today().add(Duration(days: offset));
++
++Goal habit({DateTime? end, int frequency = 1, String title = 'Read'}) => Goal(
++  id: 'habit-1',
++  title: title,
++  type: GoalType.recurring,
++  startDate: today(),
++  endDate: end,
++  frequency: frequency,
++  period: GoalPeriod.daily,
++);
++
++void main() {
++  late File databaseFile;
++  late GoalDatabase database;
++  late SqliteDailyActionRepository actions;
++  late GoalCubit cubit;
++
++  setUp(() {
++    databaseFile = File(
++      '${Directory.systemTemp.path}${Platform.pathSeparator}'
++      'trajectory-closed-${DateTime.now().microsecondsSinceEpoch}.db',
++    );
++    database = GoalDatabase(databasePath: databaseFile.path);
++    actions = SqliteDailyActionRepository(database: database);
++    cubit = GoalCubit(
++      repository: SqliteGoalRepository(database: database),
++      actionRepository: actions,
++    );
++  });
++
++  tearDown(() async {
++    await database.close();
++    if (databaseFile.existsSync()) await databaseFile.delete();
++  });
++
++  Future<List<DailyAction>> on(int offset) async =>
++      (await actions.getForGoal('habit-1'))
++          .where((a) => a.actionDate == day(offset))
++          .toList();
++
++  Future<void> completeToday() async =>
++      actions.complete((await on(0)).first.id);
++
++  group('editing an ongoing habit after today is closed', () {
++    test(
++      'saving a title edit after completing adds no second session',
++      () async {
++        await cubit.addGoal(habit());
++        await completeToday();
++
++        await cubit.updateGoal(habit(title: 'Read more'));
++
++        final todayRows = await on(0);
++        expect(todayRows.length, 1);
++        expect(todayRows.single.status, DailyActionStatus.completed);
++        expect((await on(1)).length, 1);
++      },
++    );
++
++    test('saving twice still leaves one session today', () async {
++      await cubit.addGoal(habit());
++      await completeToday();
++      await cubit.updateGoal(habit(title: 'a'));
++      await cubit.updateGoal(habit(title: 'b'));
++      expect((await on(0)).length, 1);
++    });
++
++    test('a frequency change after completing starts tomorrow', () async {
++      await cubit.addGoal(habit());
++      await completeToday();
++
++      await cubit.updateGoal(habit(frequency: 2));
++
++      expect((await on(0)).length, 1);
++      expect((await on(1)).length, 2);
++      expect((await on(60)).length, 2);
++    });
++
++    test('a skipped session also closes today for an edit', () async {
++      await cubit.addGoal(habit());
++      await actions.skip((await on(0)).first.id);
++
++      await cubit.updateGoal(habit(title: 'Read more'));
++
++      final todayRows = await on(0);
++      expect(todayRows.length, 1);
++      expect(todayRows.single.status, DailyActionStatus.skipped);
++    });
++
++    test('with nothing done today an edit still replans today', () async {
++      await cubit.addGoal(habit());
++
++      await cubit.updateGoal(habit(frequency: 2));
++
++      expect((await on(0)).length, 2);
++      expect((await on(1)).length, 2);
++    });
++
++    test('the window still reaches 90 days after such an edit', () async {
++      await cubit.addGoal(habit());
++      await completeToday();
++      await cubit.updateGoal(habit(title: 'Read more'));
++      final all = await actions.getForGoal('habit-1');
++      expect(all.last.actionDate, day(90));
++    });
++
++    test('a habit with an end date is unchanged by the rule', () async {
++      await cubit.addGoal(habit(end: day(30)));
++      await completeToday();
++      await cubit.updateGoal(habit(end: day(30), title: 'Read more'));
++      expect((await on(0)).length, 1);
++    });
++  });
++}
+diff --git a/test/overdue_window_widget_test.dart b/test/overdue_window_widget_test.dart
+index 3208283..87b26c9 100644
+--- a/test/overdue_window_widget_test.dart
++++ b/test/overdue_window_widget_test.dart
+@@ -73,6 +73,10 @@ void main() {
+       // to load older ones instead of hiding them.
+       final button = find.text('Show older overdue actions');
+       await tester.scrollUntilVisible(button, 120);
++      // scrollUntilVisible stops as soon as the label's edge enters the
++      // viewport, which can leave its centre under the clipped bottom edge.
++      await tester.ensureVisible(button);
++      await tester.pumpAndSettle();
+       expect(button, findsOneWidget);
+       final initialCount = actionCubit.state.actions.length;
+       final oldestLoaded = actionCubit.state.actions
+@@ -93,6 +97,8 @@ void main() {
+       // Extending twice covers the full 40-day history, so the button
+       // disappears once nothing older remains.
+       await tester.scrollUntilVisible(button, 120);
++      await tester.ensureVisible(button);
++      await tester.pumpAndSettle();
+       await tester.tap(button);
+       await tester.pumpAndSettle();
+       expect(find.text('Show older overdue actions'), findsNothing);
+diff --git a/test/plan_shortfall_test.dart b/test/plan_shortfall_test.dart
+index a9843e1..9d362e9 100644
+--- a/test/plan_shortfall_test.dart
++++ b/test/plan_shortfall_test.dart
+@@ -2,9 +2,8 @@
+ // limit (found from a real C# Course goal: 37 lessons left, limit 4, 9 days).
+ import 'dart:io';
+ 
+-import 'package:flutter/material.dart';
++import 'package:material_ui/material_ui.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+-import 'package:flutter_localizations/flutter_localizations.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+@@ -16,6 +15,7 @@ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart
+ import 'package:trajectory/features/Goals/domain/domain.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
+ import 'package:trajectory/l10n/app_localizations.dart';
+ 
+ GoalPlanningInput input({
+@@ -272,12 +272,7 @@ void main() {
+         MaterialApp(
+           locale: locale,
+           supportedLocales: AppLocalizations.supportedLocales,
+-          localizationsDelegates: const [
+-            AppLocalizations.delegate,
+-            GlobalMaterialLocalizations.delegate,
+-            GlobalWidgetsLocalizations.delegate,
+-            GlobalCupertinoLocalizations.delegate,
+-          ],
++          localizationsDelegates: appLocalizationsDelegates,
+           home: Scaffold(
+             body: MultiBlocProvider(
+               providers: [
+diff --git a/test/planned_time_label_test.dart b/test/planned_time_label_test.dart
+index 960e10e..51d7916 100644
+--- a/test/planned_time_label_test.dart
++++ b/test/planned_time_label_test.dart
+@@ -1,10 +1,9 @@
+ import 'dart:io';
+ import 'dart:typed_data';
+ 
+-import 'package:flutter/material.dart';
++import 'package:material_ui/material_ui.dart';
+ import 'package:flutter/services.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+-import 'package:flutter_localizations/flutter_localizations.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+@@ -14,6 +13,7 @@ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
+ import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
+ import 'package:trajectory/l10n/app_localizations.dart';
+ 
+ /// Regression for the "moved to tomorrow" screens: Daily Actions and the goal
+@@ -94,12 +94,7 @@ void main() {
+         theme: ThemeData(fontFamily: 'Roboto'),
+         locale: const Locale('en'),
+         supportedLocales: AppLocalizations.supportedLocales,
+-        localizationsDelegates: const [
+-          AppLocalizations.delegate,
+-          GlobalMaterialLocalizations.delegate,
+-          GlobalWidgetsLocalizations.delegate,
+-          GlobalCupertinoLocalizations.delegate,
+-        ],
++        localizationsDelegates: appLocalizationsDelegates,
+         home: MultiBlocProvider(
+           providers: [
+             BlocProvider<GoalCubit>.value(value: gc),

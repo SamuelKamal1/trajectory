@@ -73,6 +73,10 @@ void main() {
       // to load older ones instead of hiding them.
       final button = find.text('Show older overdue actions');
       await tester.scrollUntilVisible(button, 120);
+      // scrollUntilVisible stops as soon as the label's edge enters the
+      // viewport, which can leave its centre under the clipped bottom edge.
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
       expect(button, findsOneWidget);
       final initialCount = actionCubit.state.actions.length;
       final oldestLoaded = actionCubit.state.actions
@@ -93,6 +97,8 @@ void main() {
       // Extending twice covers the full 40-day history, so the button
       // disappears once nothing older remains.
       await tester.scrollUntilVisible(button, 120);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Show older overdue actions'), findsNothing);
