@@ -539,6 +539,19 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       if (goalStart.isAfter(startDate)) {
         startDate = goalStart;
       }
+      // Once today has a completed or skipped session it is closed: it
+      // stays as it is and only tomorrow onwards is replanned. Replanning
+      // from today put a second session next to the finished one.
+      if (startDate == today) {
+        final todayRows = await _actionRepository.getForDate(today);
+        final closedToday = todayRows.any(
+          (a) =>
+              a.goalId == goal.id &&
+              (a.status == DailyActionStatus.completed ||
+                  a.status == DailyActionStatus.skipped),
+        );
+        if (closedToday) startDate = today.add(const Duration(days: 1));
+      }
       // A habit with no end date is replanned into a rolling window that
       // always reaches the horizon; a finite one stops at its end date.
       final endDate = _horizon.planningEnd(goal, now);
