@@ -16,6 +16,14 @@ void main() {
     expect(quantityLabel(.01, 'minutes'), '600 ms');
     expect(quantityLabel(3, 'km'), '3 km');
   });
+  test('time units read in the app language', () {
+    expect(quantityLabel(20, 'minutes'), '20 minutes');
+    expect(quantityLabel(1, 'minutes'), '1 minute');
+    expect(quantityLabel(20, 'minutes', arabic: true), '20 دقيقة');
+    expect(quantityLabel(5, 'minutes', arabic: true), '5 دقائق');
+    expect(quantityLabel(2, 'hours', arabic: true), '2 ساعة');
+    expect(quantityLabel(20, 'دقيقة', arabic: true), '20 دقيقة');
+  });
   test('custom and indivisible units never show zero for positive work', () {
     expect(quantityLabel(.3, 'page'), 'Less than 1 page');
     expect(quantityLabel(.01, 'custom', arabic: true), 'أقل من ١ custom');

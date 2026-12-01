@@ -248,6 +248,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noEndDate => 'بلا تاريخ انتهاء';
 
   @override
+  String get ongoing => 'مستمر';
+
+  @override
   String get notSet => 'غير محدد';
 
   @override
@@ -456,6 +459,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String completedSummary(int completed, int percent) {
     return '$completed مكتمل • متوسط التقدّم $percent%';
+  }
+
+  @override
+  String completedSummaryNoAverage(int completed) {
+    return '$completed مكتمل • لسه مفيش متوسط';
   }
 
   @override

@@ -6,6 +6,7 @@ class SummaryBox extends StatelessWidget {
     super.key,
     required this.content,
     this.progress = 0.7,
+    this.progressLabel,
     this.title,
     this.showSpacer = true,
     this.bottomContent,
@@ -13,6 +14,9 @@ class SummaryBox extends StatelessWidget {
 
   final Widget content;
   final double progress;
+
+  /// Shown in the ring instead of the percentage when the value is unknown.
+  final String? progressLabel;
   final Widget? title;
   final bool showSpacer;
   final Widget? bottomContent;
@@ -39,7 +43,10 @@ class SummaryBox extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CustomCircularProgressIndicator(progress: progress),
+              CustomCircularProgressIndicator(
+                progress: progress,
+                label: progressLabel,
+              ),
               if (showSpacer) ...[
                 const Spacer(),
                 content,

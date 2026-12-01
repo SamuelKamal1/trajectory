@@ -4,6 +4,7 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
+import 'package:trajectory/features/Goals/presentation/views/widgets/habit_end_mode_field.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
 
 class RecurringGoalFields extends StatefulWidget {
@@ -71,13 +72,18 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
           selectedDate: viewModel.startDate,
           onChanged: viewModel.setStartDate,
         ),
-        GoalDateField(
-          label: context.l10n.endDate,
-          isRequired: true,
-          selectedDate: viewModel.endDate,
-          firstDate: viewModel.startDate,
-          onChanged: viewModel.setEndDate,
+        HabitEndModeField(
+          ongoing: viewModel.endDate == null,
+          onChanged: viewModel.setHabitOngoing,
         ),
+        if (viewModel.endDate != null)
+          GoalDateField(
+            label: context.l10n.endDate,
+            isRequired: true,
+            selectedDate: viewModel.endDate,
+            firstDate: viewModel.startDate,
+            onChanged: viewModel.setEndDate,
+          ),
         PlanningOptions(model: viewModel, quantitative: false),
       ],
     );

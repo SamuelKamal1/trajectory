@@ -1,0 +1,2406 @@
+TRAJECTORY: ongoing habits (optional end date, rolling window, dash instead of 100%)
+
+Version: v2 (supersedes v1). Applies to untouched main b322557; do not apply v1
+and v2 together. If v1 was already applied, reverse it first with
+`git apply -R` on the v1 file, then apply this one.
+Base: main b322557 (1.0.20+37)
+Repo: https://github.com/SamuelKamal1/trajectory
+Format: one git patch. Rename this file to habit-ongoing.patch before applying.
+Tested on a fresh clone of b322557 with this patch applied (see VERIFY below).
+
+WHAT IT CHANGES
+1. A habit no longer requires an end date. A habit without one is ongoing: it
+   keeps going until it is given an end date or deleted. The end_date column
+   was already nullable, so no schema change and no migration; existing habits
+   keep their dates exactly as saved.
+2. Habit sessions are planned in a rolling 90-day window that refreshes on
+   every goal load (app launch, day change, goals tab, pull to refresh) and on
+   every daily-action refresh (the same points, plus after completing or
+   skipping). Replanning always starts at today, so a long gap between app
+   opens still leaves today's sessions in place.
+3. A habit with no past session shows a dash instead of a misleading 100%:
+   ring, headline, summary card and list tile. It also counts as on track
+   instead of off track in the goals filter chips, and the goals banner
+   average skips it ("no average yet" when no habit has a rate).
+4. An ongoing habit never auto-completes when its window's rows run out. It
+   completes only when it is given an end date (or deleted). Habits with an
+   end date behave exactly as before.
+5. The habit form offers Ongoing (default) or End Date; picking a date
+   reveals the date field, defaulted a month ahead. Screens show "Ongoing" /
+   "مستمر" where they used to show "Not set".
+6. Refreshing no longer rewrites a habit's plan on every app open. An ongoing
+   habit is replanned only when its window has less than 30 days of runway
+   left, so with the 90-day window a rewrite happens about once every 60 days
+   instead of on every load, tab visit, pull to refresh, completion and skip.
+   One indexed lookup decides it. Habits with an end date still replan as
+   before, and editing a habit still replans it from today.
+7. Reads are bounded so cost stops growing with a habit's age. The activity
+   chart reads only the 14 days it draws (not the habit's whole history); the
+   "skips stay reversible" scan reads only skipped rows; today's rows come
+   from a one-day date range; and the "is this habit finished" check is two
+   COUNTs in SQL instead of loading every row. Goal statistics are skipped for
+   habits, which never display them.
+8. Arabic session rows now read "20 دقيقة" instead of "minutes 20". A habit
+   with a session duration stores the English unit word "minutes", and the
+   Arabic screen printed that word untranslated next to a Latin number, which
+   also landed in the wrong order on an RTL line. Time units are now labelled
+   in the reader's language: 20 دقيقة, 5 دقائق, 2 ساعة in Arabic; 20 minutes
+   and 1 minute unchanged in English. Applies everywhere a quantity is shown
+   (today's rows, overdue rows, skipped rows, details, dialogs).
+
+WHY 30 DAYS AND 90 (the window and the refresh trigger)
+Measured before the change, on 5 habits: at 5 years of history the database
+holds 3,832 habit rows (4.7 MB), a goals load took 18 ms and the activity
+chart 20 ms; at 10 years it is 7,482 rows (9.0 MB), 35 ms and 49 ms, and
+rewriting one habit's window cost 32-60 ms. Those costs were paid on every
+load because every refresh replanned every habit and read its whole history.
+The window stays 90 days because that is how far ahead a habit must be
+planned for the calendar and reminders to be right when the app is not opened
+often; nothing is compacted, so history stays where it is. The refresh guard
+needs to leave comfortable slack under that 90 days: 30 days of runway means
+a habit is never closer than a month to running out of planned sessions, even
+if the app sits unopened for weeks, while the rewrite itself drops from every
+load to roughly twice a year per habit.
+
+CHECK, THEN APPLY
+    cd <your trajectory checkout>
+    git status                      # expect a clean tree
+    git checkout main && git pull
+    git log --oneline -1            # expect b322557 or a later main
+    git apply --check habit-ongoing.patch
+
+    git apply habit-ongoing.patch
+    flutter pub get
+    flutter test test/ongoing_habit_test.dart test/ongoing_habit_ui_test.dart
+
+IF THE TREE IS WINDOWS/CRLF (apply --check complains about whitespace)
+    git apply --ignore-whitespace --check habit-ongoing.patch
+    git apply --ignore-whitespace habit-ongoing.patch
+
+VERIFY
+    flutter test test/ongoing_habit_test.dart          # 26 unit + SQLite tests
+    flutter test test/ongoing_habit_ui_test.dart       # 9 widget tests
+    flutter test test/quantity_display_test.dart       # 4 unit tests
+    flutter test test/goal_cubit_acceptance_test.dart test/recurring_completion_test.dart
+    flutter test test/screenshot_test.dart             # 96 render checks, all screens AR/EN
+
+Full suite run here with the patch applied: 434 tests pass, including the two
+new files, the goals, daily actions, skip/undo, planning, budget, Arabic RTL
+and widget groups. The 6 tests listed under LIMITATIONS still fail, exactly as
+they do on untouched b322557. flutter analyze: 15 issues, all pre-existing
+(2 generated l10n deprecations in lib/, 13 in test files this patch does not
+touch). Nothing new from the patch.
+
+REVERT
+    git apply -R habit-ongoing.patch
+    # or, before committing:
+    git checkout -- .
+
+COMMIT MESSAGE
+feat(goals): let habits run ongoing with a rolling plan window
+
+    - accept habits without an end date; null end date means ongoing
+    - plan habit sessions 90 days ahead and refresh the window on load
+    - replan an ongoing habit only when its window drops below 30 days
+    - read only the days and rows a screen needs, never a habit's full history
+    - label session durations in the app language, not the stored English unit
+    - show a dash instead of 100% when no session is due yet
+    - keep ongoing habits active when their planned window runs out
+    - add an Ongoing / End Date choice to the habit form (Ongoing default)
+    - skip habits with no rate in the goals banner average
+
+FILES (31)
+  lib/core/utils/empty_value.dart                      new: the dash
+  lib/core/utils/quantity_display.dart                 time units labelled per
+                                                       language; fixes "minutes 20"
+  lib/core/widgets/custom_circular_progress_indicator_widget.dart
+                                                       optional label in the ring
+  lib/core/widgets/summary_box_widget.dart             passes that label through
+  lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+                                                       habit plans use the window;
+                                                       30-day replan guard; chart,
+                                                       skip and stats reads bounded
+  lib/features/Goals/data/models/goal.dart             end date optional; due
+                                                       session count; clear target
+  lib/features/Goals/data/repositories/daily_action_repository.dart
+                                                       no auto-complete for ongoing;
+                                                       new lastPlannedDate,
+                                                       getSkippedForGoal, actionCounts
+  lib/features/Goals/data/repositories/goal_repository.dart
+                                                       adherence counts past
+                                                       sessions, zero due = dash
+  lib/features/Goals/domain/domain.dart                exports the window rule
+  lib/features/Goals/domain/services/recurring_horizon.dart
+                                                       new: window size and ends
+  lib/features/Goals/presentation/bloc/goal_cubit.dart window planning; ongoing
+                                                       habits keep no total and
+                                                       never auto-complete; today's
+                                                       rows and finish check bounded
+  lib/features/Goals/presentation/bloc/goal_form_cubit.dart
+                                                       ongoing/dated switch;
+                                                       plan check uses the window
+  lib/features/Goals/presentation/bloc/goal_state.dart on track, not off track,
+                                                       before anything is due
+  lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+                                                       dash and "Ongoing"
+  lib/features/Goals/presentation/views/widgets/budget_fit_notice.dart
+                                                       ongoing habits still spend
+                                                       time today
+  lib/features/Goals/presentation/views/widgets/date_section_widget.dart
+                                                       "Ongoing" for no end date
+  lib/features/Goals/presentation/views/widgets/details_summary_box.dart
+                                                       dash in ring, headline, card
+  lib/features/Goals/presentation/views/widgets/goals_banner.dart
+                                                       average skips habits with
+                                                       no rate
+  lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+                                                       end date row shows Ongoing
+  lib/features/Goals/presentation/views/widgets/habit_end_mode_field.dart
+                                                       new: the two chips
+  lib/features/Goals/presentation/views/widgets/recurring_goal_fields.dart
+                                                       chips plus conditional date
+  lib/l10n/app_ar.arb, app_en.arb                      ongoing, no-average strings
+  lib/l10n/app_localizations*.dart                     regenerated (flutter gen-l10n)
+  test/goal_cubit_acceptance_test.dart                 habit with nothing due now
+                                                       expects a dash, not 100%
+  test/ongoing_habit_test.dart                         new: 26 tests, including
+                                                       the replan guard and
+                                                       bounded-read costs
+  test/ongoing_habit_ui_test.dart                      new: 9 widget tests, incl.
+                                                       the Arabic duration label
+  test/ongoing_habit_preview_test.dart                 new: renders the previews
+                                                       with --update-goldens
+  test/quantity_display_test.dart                      time units in both languages
+
+LIMITATIONS
+- Not run on a handset or emulator, and no release build was made. Verified
+  only with unit, SQLite and widget tests plus the full test suite.
+- Android reminders were not exercised on a device. They are unchanged and
+  read the database, so an ongoing habit is found as long as the app was
+  opened inside the 90-day window.
+- The replan guard skips work only for habits stored in SQLite, which is the
+  real repository. The in-memory repositories the tests use take the full
+  path, so the guard is tested through the SQLite repository.
+- The 30-day runway is a fixed constant, not a setting. Nothing in the UI
+  exposes the window or the guard.
+- No compaction or cleanup of old rows was added; a habit's history stays in
+  the database and is simply no longer read on the hot paths.
+- Arabic dual and plural forms follow the app's existing rule for countable
+  units (3 to 10 plural, otherwise singular), so 2 reads "2 دقيقة" rather
+  than the strict dual "دقيقتين". The same rule already applies to pages,
+  questions and sessions.
+- The preview golden images are not in the patch (binary). Recreate them with:
+    flutter test test/ongoing_habit_preview_test.dart \
+      --dart-define=SCREENSHOTS=true --update-goldens
+- 6 tests already fail on untouched b322557 in this environment and are not
+  touched by this patch: moved_off_today (rescheduled rows), plan_shortfall
+  (card shows the goal state), planned_time_label (planned-time panel),
+  backup_export_widget (Arabic export at 320 and 390), overdue_window_widget
+  (show-older button).
+
+diff --git a/lib/core/utils/empty_value.dart b/lib/core/utils/empty_value.dart
+new file mode 100644
+index 0000000..ba0749b
+--- /dev/null
++++ b/lib/core/utils/empty_value.dart
+@@ -0,0 +1,5 @@
++/// Shown where a value has no meaning yet, so a number would mislead.
++///
++/// A habit with no past session has no adherence rate: printing 100% there
++/// reads as an achievement the user never earned.
++const String emptyValueDash = '—';
+diff --git a/lib/core/utils/quantity_display.dart b/lib/core/utils/quantity_display.dart
+index 3586e74..4eccd4e 100644
+--- a/lib/core/utils/quantity_display.dart
++++ b/lib/core/utils/quantity_display.dart
+@@ -62,6 +62,20 @@ String quantityLabel(double value, String unit, {bool arabic = false}) {
+     converted = arabic ? 'مللي ثانية' : 'ms';
+   }
+   final nouns = <String, List<String>>{
++    // Time units are stored as English words ('minutes' when a habit has a
++    // session duration). Without an entry here Arabic screens printed the
++    // English unit next to a Latin number, which also read in the wrong order
++    // in an RTL line.
++    'minute': ['minute', 'minutes', 'دقيقة', 'دقائق'],
++    'minutes': ['minute', 'minutes', 'دقيقة', 'دقائق'],
++    'min': ['minute', 'minutes', 'دقيقة', 'دقائق'],
++    'دقيقة': ['minute', 'minutes', 'دقيقة', 'دقائق'],
++    'دقائق': ['minute', 'minutes', 'دقيقة', 'دقائق'],
++    'hour': ['hour', 'hours', 'ساعة', 'ساعات'],
++    'hours': ['hour', 'hours', 'ساعة', 'ساعات'],
++    'hr': ['hour', 'hours', 'ساعة', 'ساعات'],
++    'ساعة': ['hour', 'hours', 'ساعة', 'ساعات'],
++    'ساعات': ['hour', 'hours', 'ساعة', 'ساعات'],
+     'page': ['page', 'pages', 'صفحة', 'صفحات'],
+     'pages': ['page', 'pages', 'صفحة', 'صفحات'],
+     'صفحة': ['page', 'pages', 'صفحة', 'صفحات'],
+diff --git a/lib/core/widgets/custom_circular_progress_indicator_widget.dart b/lib/core/widgets/custom_circular_progress_indicator_widget.dart
+index c01e9a1..71d7dc3 100644
+--- a/lib/core/widgets/custom_circular_progress_indicator_widget.dart
++++ b/lib/core/widgets/custom_circular_progress_indicator_widget.dart
+@@ -3,10 +3,17 @@ import 'package:trajectory/constant.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ 
+ class CustomCircularProgressIndicator extends StatelessWidget {
+-  const CustomCircularProgressIndicator({super.key, this.progress = 0.7});
++  const CustomCircularProgressIndicator({
++    super.key,
++    this.progress = 0.7,
++    this.label,
++  });
+ 
+   final double progress;
+ 
++  /// Replaces the percentage in the middle, for a value that has no rate yet.
++  final String? label;
++
+   @override
+   Widget build(BuildContext context) {
+     return Stack(
+@@ -24,7 +31,7 @@ class CustomCircularProgressIndicator extends StatelessWidget {
+           ),
+         ),
+         Text(
+-          '${(progress.clamp(0, 1) * 100).round()}%',
++          label ?? '${(progress.clamp(0, 1) * 100).round()}%',
+           style: Styles.textStyle18(context),
+         ),
+       ],
+diff --git a/lib/core/widgets/summary_box_widget.dart b/lib/core/widgets/summary_box_widget.dart
+index e314191..fd3d2f4 100644
+--- a/lib/core/widgets/summary_box_widget.dart
++++ b/lib/core/widgets/summary_box_widget.dart
+@@ -6,6 +6,7 @@ class SummaryBox extends StatelessWidget {
+     super.key,
+     required this.content,
+     this.progress = 0.7,
++    this.progressLabel,
+     this.title,
+     this.showSpacer = true,
+     this.bottomContent,
+@@ -13,6 +14,9 @@ class SummaryBox extends StatelessWidget {
+ 
+   final Widget content;
+   final double progress;
++
++  /// Shown in the ring instead of the percentage when the value is unknown.
++  final String? progressLabel;
+   final Widget? title;
+   final bool showSpacer;
+   final Widget? bottomContent;
+@@ -39,7 +43,10 @@ class SummaryBox extends StatelessWidget {
+           Row(
+             crossAxisAlignment: CrossAxisAlignment.center,
+             children: [
+-              CustomCircularProgressIndicator(progress: progress),
++              CustomCircularProgressIndicator(
++                progress: progress,
++                label: progressLabel,
++              ),
+               if (showSpacer) ...[
+                 const Spacer(),
+                 content,
+diff --git a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+index 72fb68b..b29e82a 100644
+--- a/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
++++ b/lib/features/DailyActions/presentation/bloc/daily_action_cubit.dart
+@@ -22,6 +22,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+   final GoalRepository _goalRepository;
+   final GoalPlanningService _planningService;
+   final PlanShortfallService _shortfallService = PlanShortfallService();
++  static const RecurringHorizon _horizon = RecurringHorizon();
+ 
+   Future<void> loadToday() async {
+     await _run(() async {
+@@ -61,10 +62,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       final target = goal.targetValue;
+       final unit = goal.unit;
+       if (goal.type == GoalType.recurring &&
+-          goal.endDate != null &&
+           goal.frequency != null &&
+           goal.period != null) {
+-        await _recalculateGoal(goal);
++        await _refreshRecurring(goal);
+         continue;
+       }
+       if (goal.type != GoalType.quantitative ||
+@@ -167,6 +167,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+   /// Returns null for goals without a target and end date.
+   Future<GoalStats?> loadGoalStats(Goal goal) async {
+     if (goal.needsReview) return null;
++    // Habit details show adherence, never these pace statistics, so a habit
++    // must not pay for reading its history here.
++    if (goal.type == GoalType.recurring) return null;
+     final endDate = goal.deadline ?? goal.endDate;
+     final target = goal.targetValue;
+     if (endDate == null || target == null || target <= 0) {
+@@ -189,7 +192,13 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+     Goal goal, {
+     int days = 14,
+   }) async {
+-    final actions = await _actionRepository.getForGoal(goal.id);
++    // Only the days the chart shows are read, never the goal's whole
++    // history, so the cost stays flat however long the habit runs.
++    final now = _calendarDate(DateTime.now());
++    final start = now.subtract(Duration(days: days - 1));
++    final actions = (await _actionRepository.getForDateRange(start, now))
++        .where((action) => action.goalId == goal.id)
++        .toList();
+     return bucketActivity(actions, DateTime.now(), days);
+   }
+ 
+@@ -323,6 +332,11 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+   /// extends the window by this many days so all history stays reachable.
+   static const int overdueWindowDays = 14;
+ 
++  /// How much runway an ongoing habit's window must have left before a
++  /// refresh rewrites it. Shorter than the window itself, so most refreshes
++  /// are a single lookup.
++  static const int _windowRefreshDays = 30;
++
+   int _overdueDays = overdueWindowDays;
+ 
+   Future<void> _refreshToday() async {
+@@ -358,13 +372,18 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       firstDate,
+       today,
+     )).where((a) => activeIds.contains(a.goalId)).toList();
+-    // Skips stay reversible after leaving today's overdue window.
++    // Skips stay reversible after leaving today's overdue window. Only the
++    // skipped rows are read: the goal's completed history is not needed here
++    // and grows with its age.
++    final repository = _actionRepository;
+     for (final goal in goals.where((g) => activeIds.contains(g.id))) {
+-      for (final a in await _actionRepository.getForGoal(goal.id)) {
+-        if (a.status == DailyActionStatus.skipped &&
+-            !actions.any((x) => x.id == a.id)) {
+-          actions.add(a);
+-        }
++      final skipped = repository is SqliteDailyActionRepository
++          ? await repository.getSkippedForGoal(goal.id)
++          : (await repository.getForGoal(goal.id))
++                .where((a) => a.status == DailyActionStatus.skipped)
++                .toList();
++      for (final a in skipped) {
++        if (!actions.any((x) => x.id == a.id)) actions.add(a);
+       }
+     }
+     final olderCount = await _actionRepository.countBefore(firstDate);
+@@ -444,6 +463,23 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+     return hasFuturePending ? today.add(const Duration(days: 1)) : today;
+   }
+ 
++  /// Rebuilds a habit's plan only when it needs rebuilding. A habit with an
++  /// end date is replanned as before; an ongoing habit only when its rolling
++  /// window is running short, so a refresh does not rewrite about ninety days
++  /// of rows on every app open or completed session.
++  Future<void> _refreshRecurring(Goal goal) async {
++    if (RecurringHorizon.isOngoing(goal)) {
++      final repository = _actionRepository;
++      if (repository is SqliteDailyActionRepository) {
++        final last = await repository.lastPlannedDate(goal.id);
++        final today = _calendarDate(DateTime.now());
++        final runway = today.add(const Duration(days: _windowRefreshDays));
++        if (last != null && !last.isBefore(runway)) return;
++      }
++    }
++    await _recalculateGoal(goal);
++  }
++
+   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
+     try {
+       final shortfall = await _calculateGoal(goal, fromDate: fromDate);
+@@ -494,22 +530,25 @@ class DailyActionCubit extends Cubit<DailyActionState> {
+       return null;
+     }
+     if (goal.type == GoalType.recurring &&
+-        goal.endDate != null &&
+         goal.frequency != null &&
+         goal.period != null) {
+-      final today = _calendarDate(DateTime.now());
++      final now = DateTime.now();
++      final today = _calendarDate(now);
+       var startDate = _calendarDate(fromDate ?? today);
+       final goalStart = _calendarDate(goal.startDate);
+       if (goalStart.isAfter(startDate)) {
+         startDate = goalStart;
+       }
+-      if (startDate.isAfter(_calendarDate(goal.endDate!))) {
++      // A habit with no end date is replanned into a rolling window that
++      // always reaches the horizon; a finite one stops at its end date.
++      final endDate = _horizon.planningEnd(goal, now);
++      if (startDate.isAfter(endDate)) {
+         return null;
+       }
+       final plan = _planningService.planRecurring(
+         goalId: goal.id,
+         startDate: goal.startDate,
+-        endDate: goal.endDate!,
++        endDate: endDate,
+         frequency: goal.frequency!,
+         period: goal.period!,
+         durationMinutes: goal.durationMinutes,
+diff --git a/lib/features/Goals/data/models/goal.dart b/lib/features/Goals/data/models/goal.dart
+index 2575db1..5e86445 100644
+--- a/lib/features/Goals/data/models/goal.dart
++++ b/lib/features/Goals/data/models/goal.dart
+@@ -17,6 +17,7 @@ class Goal {
+     this.currentValue = 0,
+     this.needsReview = false,
+     this.adherenceRate,
++    this.adherenceDueSessions,
+     this.unit,
+     this.frequency,
+     this.period,
+@@ -80,9 +81,6 @@ class Goal {
+         'Recurring goals require a positive frequency and a period',
+       );
+     }
+-    if (type == GoalType.recurring && endDate == null) {
+-      throw ArgumentError('Recurring goals require an end date');
+-    }
+     if (target != null && (!target.isFinite || target < 0)) {
+       throw ArgumentError.value(
+         target,
+@@ -124,6 +122,11 @@ class Goal {
+   final double currentValue;
+   final bool needsReview;
+   final double? adherenceRate;
++
++  /// Scheduled sessions before today that [adherenceRate] is measured
++  /// against. Null when the goal is not a habit or the count was never
++  /// computed; zero means the habit has no past session yet.
++  final int? adherenceDueSessions;
+   final String? unit;
+   final int? frequency;
+   final GoalPeriod? period;
+@@ -144,6 +147,11 @@ class Goal {
+     return !needsReview && status == GoalStatus.completed;
+   }
+ 
++  /// True when a habit has no past session to be measured against yet, so
++  /// its adherence is shown as a dash instead of a misleading 100%.
++  bool get showsAdherenceDash =>
++      type == GoalType.recurring && adherenceDueSessions == 0;
++
+   double get progress {
+     if (type == GoalType.recurring && adherenceRate != null && !needsReview) {
+       return adherenceRate!;
+@@ -168,6 +176,8 @@ class Goal {
+     double? currentValue,
+     bool? needsReview,
+     double? adherenceRate,
++    int? adherenceDueSessions,
++    bool clearTargetValue = false,
+     String? unit,
+     int? frequency,
+     GoalPeriod? period,
+@@ -192,10 +202,11 @@ class Goal {
+       startDate: startDate ?? this.startDate,
+       deadline: deadline ?? this.deadline,
+       endDate: endDate ?? this.endDate,
+-      targetValue: targetValue ?? this.targetValue,
++      targetValue: clearTargetValue ? null : targetValue ?? this.targetValue,
+       currentValue: currentValue ?? this.currentValue,
+       needsReview: needsReview ?? this.needsReview,
+       adherenceRate: adherenceRate ?? this.adherenceRate,
++      adherenceDueSessions: adherenceDueSessions ?? this.adherenceDueSessions,
+       unit: unit ?? this.unit,
+       frequency: frequency ?? this.frequency,
+       period: period ?? this.period,
+diff --git a/lib/features/Goals/data/repositories/daily_action_repository.dart b/lib/features/Goals/data/repositories/daily_action_repository.dart
+index 0f13ebd..1abd963 100644
+--- a/lib/features/Goals/data/repositories/daily_action_repository.dart
++++ b/lib/features/Goals/data/repositories/daily_action_repository.dart
+@@ -535,12 +535,15 @@ class SqliteDailyActionRepository implements DailyActionRepository {
+   /// Recurring goals finish when their last planned action is done:
+   /// once no planned, missed or rescheduled actions remain, the goal
+   /// itself becomes completed, mirroring quantitative goals reaching
+-  /// their target.
++  /// their target. A habit with no end date never finishes that way: its
++  /// rolling window only runs out until the next refresh, which is not the
++  /// habit ending.
+   Future<void> _completeRecurringIfDone(
+     DatabaseExecutor database,
+     Map<String, Object?> goalRow,
+   ) async {
+     if (goalRow['type'] != GoalType.recurring.value) return;
++    if (goalRow['end_date'] == null) return;
+     if (goalRow['status'] != GoalStatus.active.value) return;
+     final remaining = await database.rawQuery(
+       "SELECT COUNT(*) AS open_count FROM daily_actions "
+@@ -585,6 +588,50 @@ class SqliteDailyActionRepository implements DailyActionRepository {
+     );
+   }
+ 
++  /// Last day that already has a row for [goalId], or null when it has none.
++  /// One indexed lookup, so a refresh can tell whether a rolling window is
++  /// still long enough without reading the goal's history.
++  Future<DateTime?> lastPlannedDate(String goalId) async {
++    final rows = await (await _db).rawQuery(
++      'SELECT MAX(action_date) AS last_date FROM daily_actions '
++      'WHERE goal_id = ?',
++      [goalId],
++    );
++    final value = rows.first['last_date'] as String?;
++    return value == null ? null : DateTime.parse(value);
++  }
++
++  /// Only the skipped rows of [goalId]. The daily list keeps skips
++  /// reversible, and reading every row the goal ever had to find a handful
++  /// of them grows with the goal's age.
++  Future<List<DailyAction>> getSkippedForGoal(String goalId) async {
++    final rows = await (await _db).query(
++      'daily_actions',
++      where: 'goal_id = ? AND status = ?',
++      whereArgs: [goalId, DailyActionStatus.skipped.value],
++      orderBy: 'action_date ASC, id ASC',
++    );
++    return rows.map(DailyAction.fromMap).toList();
++  }
++
++  /// How many rows [goalId] has, and how many of them are still open
++  /// (planned, missed or moved). Counts carry no row payload, so they stay
++  /// cheap on a goal with years of history.
++  Future<({int total, int open})> actionCounts(String goalId) async {
++    final rows = await (await _db).rawQuery(
++      "SELECT COUNT(*) AS total_count, "
++      "SUM(CASE WHEN status IN ('planned','missed','rescheduled') "
++      "THEN 1 ELSE 0 END) AS open_count "
++      'FROM daily_actions WHERE goal_id = ?',
++      [goalId],
++    );
++    final row = rows.first;
++    return (
++      total: ((row['total_count'] as num?) ?? 0).toInt(),
++      open: ((row['open_count'] as num?) ?? 0).toInt(),
++    );
++  }
++
+   DateTime _calendarDate(DateTime value) {
+     return DateTime.utc(value.year, value.month, value.day);
+   }
+diff --git a/lib/features/Goals/data/repositories/goal_repository.dart b/lib/features/Goals/data/repositories/goal_repository.dart
+index a910fbd..67cd2d3 100644
+--- a/lib/features/Goals/data/repositories/goal_repository.dart
++++ b/lib/features/Goals/data/repositories/goal_repository.dart
+@@ -31,10 +31,11 @@ class SqliteGoalRepository implements GoalRepository {
+         result.add(goal);
+         continue;
+       }
++      final adherenceStart = _adherenceStart(goal, today);
+       final plan = GoalPlanningService().planRecurring(
+         goalId: goal.id,
+-        startDate: goal.startDate,
+-        endDate: goal.endDate!,
++        startDate: adherenceStart,
++        endDate: _clampEnd(adherenceStart, _adherenceEnd(goal, today)),
+         frequency: goal.frequency!,
+         period: goal.period!,
+         durationMinutes: goal.durationMinutes,
+@@ -48,14 +49,49 @@ class SqliteGoalRepository implements GoalRepository {
+         where: "goal_id = ? AND action_date < ? AND status = 'completed'",
+         whereArgs: [goal.id, today.toIso8601String()],
+       );
++      // A habit with nothing due yet has no rate to report: zero due
++      // sessions is reported as a dash by the screens instead of a
++      // misleading 100%.
+       final value = due.isEmpty
+-          ? 1.0
++          ? 0.0
+           : (completed.length / due.length).clamp(0.0, 1.0).toDouble();
+-      result.add(goal.copyWith(adherenceRate: value));
++      result.add(
++        goal.copyWith(
++          adherenceRate: value,
++          adherenceDueSessions: due.length,
++        ),
++      );
+     }
+     return result;
+   }
+ 
++  /// First day the adherence rate measures. A habit with an end date keeps
++  /// its full history; an ongoing one is measured from its start date up to
++  /// today, clamped so an ancient start cannot exceed the planner's range.
++  DateTime _adherenceStart(Goal goal, DateTime today) {
++    final start = DateTime.utc(
++      goal.startDate.year,
++      goal.startDate.month,
++      goal.startDate.day,
++    );
++    if (goal.endDate != null) return start;
++    final earliest = today.subtract(const Duration(days: 3650));
++    return start.isBefore(earliest) ? earliest : start;
++  }
++
++  /// Last day the adherence rate measures: the end date, or today for a
++  /// habit that has not ended.
++  DateTime _adherenceEnd(Goal goal, DateTime today) {
++    final end = goal.endDate;
++    if (end != null) {
++      return DateTime.utc(end.year, end.month, end.day);
++    }
++    return today;
++  }
++
++  DateTime _clampEnd(DateTime start, DateTime end) =>
++      end.isBefore(start) ? start : end;
++
+   @override
+   Future<void> saveGoal(Goal goal) async {
+     final database = await _db;
+diff --git a/lib/features/Goals/domain/domain.dart b/lib/features/Goals/domain/domain.dart
+index 0aa510d..b7e8a96 100644
+--- a/lib/features/Goals/domain/domain.dart
++++ b/lib/features/Goals/domain/domain.dart
+@@ -4,6 +4,7 @@ export 'models/goal_planning_input.dart';
+ export 'models/goal_planning_result.dart';
+ export 'models/goal_stats.dart';
+ export 'services/goal_planning_service.dart';
++export 'services/recurring_horizon.dart';
+ export 'services/priority_scheduling_service.dart';
+ export 'services/goal_stats_service.dart';
+ export 'models/plan_shortfall.dart';
+diff --git a/lib/features/Goals/domain/services/recurring_horizon.dart b/lib/features/Goals/domain/services/recurring_horizon.dart
+new file mode 100644
+index 0000000..ffc1d8a
+--- /dev/null
++++ b/lib/features/Goals/domain/services/recurring_horizon.dart
+@@ -0,0 +1,44 @@
++import '../../data/models/goal.dart';
++import '../../data/models/goal_type.dart';
++
++/// Where a habit's sessions are planned up to.
++///
++/// A habit with no end date cannot be planned forever, so its sessions live
++/// in a rolling window: every load plans from today up to [windowDays] ahead.
++/// The window is longer than any realistic gap between app opens, so the
++/// daily list, the calendar and the reminder service still find today's
++/// sessions after a long break, while the stored rows stay small (about one
++/// row per session, so under two hundred rows for a twice-daily habit).
++class RecurringHorizon {
++  const RecurringHorizon({this.windowDays = defaultWindowDays});
++
++  static const int defaultWindowDays = 90;
++
++  final int windowDays;
++
++  /// True when [goal] is a habit with no end date: it keeps going until the
++  /// user stops it or gives it an end date.
++  static bool isOngoing(Goal goal) =>
++      goal.type == GoalType.recurring && goal.endDate == null;
++
++  /// Last calendar day [goal] should have sessions planned for.
++  DateTime planningEnd(Goal goal, DateTime today) {
++    final end = goal.endDate;
++    if (end != null) return calendarDate(end);
++    final start = calendarDate(goal.startDate);
++    final day = calendarDate(today);
++    final base = start.isAfter(day) ? start : day;
++    return base.add(Duration(days: windowDays));
++  }
++
++  /// First calendar day of a rolling window: never before today, so a long
++  /// break between app opens does not create months of missed sessions.
++  DateTime rollingStart(Goal goal, DateTime today) {
++    final start = calendarDate(goal.startDate);
++    final day = calendarDate(today);
++    return start.isAfter(day) ? start : day;
++  }
++
++  DateTime calendarDate(DateTime value) =>
++      DateTime.utc(value.year, value.month, value.day);
++}
+diff --git a/lib/features/Goals/presentation/bloc/goal_cubit.dart b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+index c683a2b..eb4d631 100644
+--- a/lib/features/Goals/presentation/bloc/goal_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_cubit.dart
+@@ -18,6 +18,7 @@ class GoalCubit extends Cubit<GoalState> {
+   final GoalRepository _repository;
+   final DailyActionRepository _actionRepository;
+   final GoalPlanningService _planningService;
++  static const RecurringHorizon _horizon = RecurringHorizon();
+ 
+   void selectFilter(int index) {
+     emit(state.copyWith(selectedFilter: index));
+@@ -91,9 +92,10 @@ class GoalCubit extends Cubit<GoalState> {
+       // extension) re-dealt today a full fresh share on top of what was
+       // already done, adding extra tasks to Today.
+       final today = _calendarDate(DateTime.now());
+-      final todayActions = (await _actionRepository.getForGoal(goal.id))
+-          .where((a) => _calendarDate(a.actionDate) == today)
+-          .toList();
++      final todayActions =
++          (await _actionRepository.getForDateRange(today, today))
++              .where((a) => a.goalId == goal.id)
++              .toList();
+       final closedToday = todayActions.any(
+         (a) =>
+             a.status == DailyActionStatus.completed ||
+@@ -176,6 +178,14 @@ class GoalCubit extends Cubit<GoalState> {
+       }
+       return goal;
+     }
++    // An ongoing habit has no fixed amount of work: its window keeps moving,
++    // so a saved total would block completing sessions once the window's
++    // total is reached. Only habits with an end date keep a plan total.
++    if (goal.endDate == null) {
++      return goal.targetValue == null
++          ? goal
++          : goal.copyWith(clearTargetValue: true);
++    }
+     return goal.copyWith(
+       targetValue: plan.remainingAmount < goal.currentValue
+           ? goal.currentValue
+@@ -197,16 +207,17 @@ class GoalCubit extends Cubit<GoalState> {
+       }
+       // A recurring goal finishes when its last planned action is done.
+       // Complete it on load as well, so goals finished through skips or
+-      // older builds stop counting as active.
+-      if (goal.status == GoalStatus.active) {
+-        final actions = await _actionRepository.getForGoal(goal.id);
+-        final hasOpen = actions.any(
+-          (action) =>
+-              action.status == DailyActionStatus.planned ||
+-              action.status == DailyActionStatus.missed ||
+-              action.status == DailyActionStatus.rescheduled,
+-        );
+-        if (actions.isNotEmpty && !hasOpen) {
++      // older builds stop counting as active. A habit with no end date never
++      // finishes that way: its window only ever runs out until the next
++      // refresh, which is not the habit ending.
++      if (goal.status == GoalStatus.active && goal.endDate != null) {
++        // Counts only: the goal's rows are not read here, so a habit with
++        // years of history costs the same as a new one.
++        final repository = _actionRepository;
++        final counts = repository is SqliteDailyActionRepository
++            ? await repository.actionCounts(goal.id)
++            : _countActions(await repository.getForGoal(goal.id));
++        if (counts.total > 0 && counts.open == 0) {
+           final done = goal.copyWith(status: GoalStatus.completed);
+           await _repository.saveGoal(done);
+           updatedGoals[updatedGoals.indexOf(goal)] = done;
+@@ -233,16 +244,21 @@ class GoalCubit extends Cubit<GoalState> {
+     if (goal.type == GoalType.recurring) {
+       final frequency = goal.frequency;
+       final period = goal.period;
+-      final endDate = goal.endDate;
+-      if (frequency == null || period == null || endDate == null) {
++      if (frequency == null || period == null) {
+         throw ArgumentError(
+-          'Recurring goals require frequency, period, and end date',
++          'Recurring goals require frequency and period',
+         );
+       }
++      // A habit with no end date is planned in a rolling window that always
++      // reaches the horizon, so its sessions never run out.
++      final today = DateTime.now();
++      final startDate = goal.endDate == null
++          ? _horizon.rollingStart(goal, today)
++          : goal.startDate;
+       return _planningService.planRecurring(
+         goalId: goal.id,
+-        startDate: goal.startDate,
+-        endDate: endDate,
++        startDate: startDate,
++        endDate: _horizon.planningEnd(goal, today),
+         frequency: frequency,
+         period: period,
+         durationMinutes: goal.durationMinutes,
+@@ -295,6 +311,20 @@ class GoalCubit extends Cubit<GoalState> {
+     );
+   }
+ 
++  ({int total, int open}) _countActions(List<DailyAction> actions) {
++    return (
++      total: actions.length,
++      open: actions
++          .where(
++            (action) =>
++                action.status == DailyActionStatus.planned ||
++                action.status == DailyActionStatus.missed ||
++                action.status == DailyActionStatus.rescheduled,
++          )
++          .length,
++    );
++  }
++
+   DateTime _calendarDate(DateTime value) {
+     return DateTime.utc(value.year, value.month, value.day);
+   }
+diff --git a/lib/features/Goals/presentation/bloc/goal_form_cubit.dart b/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
+index a18c99c..8d430e8 100644
+--- a/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
++++ b/lib/features/Goals/presentation/bloc/goal_form_cubit.dart
+@@ -105,6 +105,18 @@ class GoalFormCubit extends Cubit<GoalFormState> {
+     );
+   }
+ 
++  /// Switches a habit between running indefinitely and stopping on a date.
++  /// Ongoing clears the end date; a dated habit starts from a month ahead so
++  /// the date field never opens empty.
++  void setHabitOngoing(bool ongoing) {
++    if (ongoing) {
++      setEndDate(null);
++      return;
++    }
++    final base = state.startDate ?? _calendarDate(DateTime.now());
++    setEndDate(base.add(const Duration(days: 30)));
++  }
++
+   Goal createGoal() {
+     final start = state.startDate;
+     if (start == null) {
+@@ -188,10 +200,14 @@ class GoalFormCubit extends Cubit<GoalFormState> {
+         ),
+       );
+     } else if (goal.type == GoalType.recurring) {
++      final today = DateTime.now();
++      const horizon = RecurringHorizon();
+       service.planRecurring(
+         goalId: goal.id,
+-        startDate: goal.startDate,
+-        endDate: goal.endDate!,
++        startDate: goal.endDate == null
++            ? horizon.rollingStart(goal, today)
++            : goal.startDate,
++        endDate: horizon.planningEnd(goal, today),
+         frequency: goal.frequency!,
+         period: goal.period!,
+         durationMinutes: goal.durationMinutes,
+diff --git a/lib/features/Goals/presentation/bloc/goal_state.dart b/lib/features/Goals/presentation/bloc/goal_state.dart
+index a221a02..53fb983 100644
+--- a/lib/features/Goals/presentation/bloc/goal_state.dart
++++ b/lib/features/Goals/presentation/bloc/goal_state.dart
+@@ -112,9 +112,10 @@ class GoalState {
+ 
+   GoalScheduleStatus scheduleStatus(Goal goal) {
+     if (goal.type == GoalType.recurring) {
+-      return goal.isCompleted
+-          ? GoalScheduleStatus.completed
+-          : goal.progress >= 1
++      if (goal.isCompleted) return GoalScheduleStatus.completed;
++      // Nothing has been due yet, so there is nothing to be behind on.
++      if (goal.showsAdherenceDash) return GoalScheduleStatus.onTrack;
++      return goal.progress >= 1
+           ? GoalScheduleStatus.onTrack
+           : GoalScheduleStatus.offTrack;
+     }
+diff --git a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+index b0e1a4b..93a58a7 100644
+--- a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
++++ b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/constant.dart';
+ import 'package:trajectory/core/utils/date_format.dart';
++import 'package:trajectory/core/utils/empty_value.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
+@@ -80,7 +81,9 @@ class ActiveGoalsTile extends StatelessWidget {
+                     child: Text(
+                       deadline == null
+                           ? (currentGoal.endDate == null
+-                                ? context.l10n.noEndDate
++                                ? (currentGoal.type == GoalType.recurring
++                                      ? context.l10n.ongoing
++                                      : context.l10n.noEndDate)
+                                 : context.l10n.endsDate(
+                                     _formatDate(context, currentGoal.endDate!),
+                                   ))
+@@ -101,6 +104,8 @@ class ActiveGoalsTile extends StatelessWidget {
+         Text(
+           currentGoal.needsReview
+               ? context.l10n.needsReview
++              : currentGoal.showsAdherenceDash
++              ? emptyValueDash
+               : '${(progress * 100).round()}%',
+           style: Styles.textStyle14(
+             context,
+diff --git a/lib/features/Goals/presentation/views/widgets/budget_fit_notice.dart b/lib/features/Goals/presentation/views/widgets/budget_fit_notice.dart
+index 5166824..8d15490 100644
+--- a/lib/features/Goals/presentation/views/widgets/budget_fit_notice.dart
++++ b/lib/features/Goals/presentation/views/widgets/budget_fit_notice.dart
+@@ -63,9 +63,11 @@ class BudgetFitNotice extends StatefulWidget {
+       }
+     }
+     if (goal.type == GoalType.recurring) {
+-      final end = goal.endDate;
+       final frequency = goal.frequency;
+-      if (end == null || frequency == null || goal.period == null) return null;
++      if (frequency == null || goal.period == null) return null;
++      // A habit with no end date still spends time today: estimate it over
++      // the rolling window instead of skipping it.
++      final end = goal.endDate ?? RecurringHorizon().planningEnd(goal, today);
+       final perSession = goal.durationMinutes?.toDouble() ?? goal.minutesPerUnit;
+       if (perSession == null) return null;
+       // Weekly and monthly goals spread their sessions across specific days,
+diff --git a/lib/features/Goals/presentation/views/widgets/date_section_widget.dart b/lib/features/Goals/presentation/views/widgets/date_section_widget.dart
+index 3dc60d5..0cb44d4 100644
+--- a/lib/features/Goals/presentation/views/widgets/date_section_widget.dart
++++ b/lib/features/Goals/presentation/views/widgets/date_section_widget.dart
+@@ -32,6 +32,7 @@ class DateSectionWidget extends StatelessWidget {
+                 goal.type == GoalType.quantitative
+                     ? goal.deadline
+                     : goal.endDate,
++                ongoing: goal.type == GoalType.recurring,
+               ),
+             ),
+           ),
+@@ -40,9 +41,13 @@ class DateSectionWidget extends StatelessWidget {
+     );
+   }
+ 
+-  String _formatDate(BuildContext context, DateTime? date) {
++  String _formatDate(
++    BuildContext context,
++    DateTime? date, {
++    bool ongoing = false,
++  }) {
+     if (date == null) {
+-      return context.l10n.notSet;
++      return ongoing ? context.l10n.ongoing : context.l10n.notSet;
+     }
+     return formatShortDate(
+       date,
+diff --git a/lib/features/Goals/presentation/views/widgets/details_summary_box.dart b/lib/features/Goals/presentation/views/widgets/details_summary_box.dart
+index 9cb7069..d140e8e 100644
+--- a/lib/features/Goals/presentation/views/widgets/details_summary_box.dart
++++ b/lib/features/Goals/presentation/views/widgets/details_summary_box.dart
+@@ -1,3 +1,4 @@
++import 'package:trajectory/core/utils/empty_value.dart';
+ import 'package:trajectory/core/utils/quantity_display.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+@@ -25,6 +26,7 @@ class DetailsSummaryBox extends StatelessWidget {
+     return SummaryBox(
+       showSpacer: false,
+       progress: goal.progress,
++      progressLabel: goal.showsAdherenceDash ? emptyValueDash : null,
+       content: Padding(
+         padding: const EdgeInsets.symmetric(horizontal: 20),
+         child: Column(
+@@ -44,7 +46,9 @@ class DetailsSummaryBox extends StatelessWidget {
+             // ("300 / 120"), silently reversing the meaning.
+             if (goal.type == GoalType.recurring)
+               Text(
+-                '${(goal.progress * 100).round()}%',
++                goal.showsAdherenceDash
++                    ? emptyValueDash
++                    : '${(goal.progress * 100).round()}%',
+                 style: Styles.textStyle26(context),
+               )
+             else
+@@ -90,7 +94,9 @@ class DetailsSummaryBox extends StatelessWidget {
+                 title: goal.type == GoalType.quantitative
+                     ? context.l10n.progress
+                     : context.l10n.adherenceToDate,
+-                value: '${(goal.progress * 100).round()}%',
++                value: goal.showsAdherenceDash
++                    ? emptyValueDash
++                    : '${(goal.progress * 100).round()}%',
+               ),
+               const SizedBox(height: 8, width: 10),
+               GoalSummaryCards(
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_banner.dart b/lib/features/Goals/presentation/views/widgets/goals_banner.dart
+index 0c41c7a..12c0260 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_banner.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_banner.dart
+@@ -21,9 +21,15 @@ class GoalsBanner extends StatelessWidget {
+         .length;
+     final completedGoals = goals.where((goal) => goal.isCompleted).length;
+     // Average only goals currently being worked on; a completed goal
+-    // sitting at 100% must not lift the average.
++    // sitting at 100% must not lift the average. A habit with nothing due
++    // yet has no rate at all, so it neither lifts nor drags the average.
+     final countedGoals = goals
+-        .where((g) => !g.needsReview && g.status == GoalStatus.active)
++        .where(
++          (g) =>
++              !g.needsReview &&
++              g.status == GoalStatus.active &&
++              !g.showsAdherenceDash,
++        )
+         .toList();
+     final progress = countedGoals.isEmpty
+         ? 0
+@@ -63,6 +69,8 @@ class GoalsBanner extends StatelessWidget {
+                       ? context.l10n.needsReview
+                       : goals.isEmpty
+                       ? context.l10n.createFirstGoal
++                      : countedGoals.isEmpty
++                      ? context.l10n.completedSummaryNoAverage(completedGoals)
+                       : context.l10n.completedSummary(
+                           completedGoals,
+                           (progress * 100).round(),
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+index 03a185e..6f94ef2 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_details_body.dart
+@@ -482,12 +482,13 @@ class _GoalDetailsCard extends StatelessWidget {
+                 value:
+                     '${goal.durationMinutes} ${Localizations.localeOf(context).languageCode == 'ar' ? 'دقيقة' : 'minutes'}',
+               ),
+-            if (goal.endDate != null)
+-              _DetailItem(
+-                icon: Icons.event_outlined,
+-                label: context.l10n.endDate,
+-                value: _formatDate(context, goal.endDate!),
+-              ),
++            _DetailItem(
++              icon: Icons.event_outlined,
++              label: context.l10n.endDate,
++              value: goal.endDate == null
++                  ? context.l10n.ongoing
++                  : _formatDate(context, goal.endDate!),
++            ),
+           ];
+ 
+     return Container(
+diff --git a/lib/features/Goals/presentation/views/widgets/habit_end_mode_field.dart b/lib/features/Goals/presentation/views/widgets/habit_end_mode_field.dart
+new file mode 100644
+index 0000000..0bb5fea
+--- /dev/null
++++ b/lib/features/Goals/presentation/views/widgets/habit_end_mode_field.dart
+@@ -0,0 +1,39 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/l10n_ext.dart';
++
++/// Chooses whether a habit runs indefinitely or stops on a date.
++///
++/// Ongoing is the default so a habit never asks for an end date it does not
++/// need; picking a date reveals the end date field below it.
++class HabitEndModeField extends StatelessWidget {
++  const HabitEndModeField({
++    super.key,
++    required this.ongoing,
++    required this.onChanged,
++  });
++
++  final bool ongoing;
++  final ValueChanged<bool> onChanged;
++
++  @override
++  Widget build(BuildContext context) {
++    return Padding(
++      padding: const EdgeInsets.only(bottom: 12),
++      child: Row(
++        children: [
++          ChoiceChip(
++            label: Text(context.l10n.ongoing),
++            selected: ongoing,
++            onSelected: (_) => onChanged(true),
++          ),
++          const SizedBox(width: 8),
++          ChoiceChip(
++            label: Text(context.l10n.endDate),
++            selected: !ongoing,
++            onSelected: (_) => onChanged(false),
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/features/Goals/presentation/views/widgets/recurring_goal_fields.dart b/lib/features/Goals/presentation/views/widgets/recurring_goal_fields.dart
+index 64e9f41..4be9822 100644
+--- a/lib/features/Goals/presentation/views/widgets/recurring_goal_fields.dart
++++ b/lib/features/Goals/presentation/views/widgets/recurring_goal_fields.dart
+@@ -4,6 +4,7 @@ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_text_field.dart';
+ import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/habit_end_mode_field.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
+ 
+ class RecurringGoalFields extends StatefulWidget {
+@@ -71,13 +72,18 @@ class _RecurringGoalFieldsState extends State<RecurringGoalFields> {
+           selectedDate: viewModel.startDate,
+           onChanged: viewModel.setStartDate,
+         ),
+-        GoalDateField(
+-          label: context.l10n.endDate,
+-          isRequired: true,
+-          selectedDate: viewModel.endDate,
+-          firstDate: viewModel.startDate,
+-          onChanged: viewModel.setEndDate,
++        HabitEndModeField(
++          ongoing: viewModel.endDate == null,
++          onChanged: viewModel.setHabitOngoing,
+         ),
++        if (viewModel.endDate != null)
++          GoalDateField(
++            label: context.l10n.endDate,
++            isRequired: true,
++            selectedDate: viewModel.endDate,
++            firstDate: viewModel.startDate,
++            onChanged: viewModel.setEndDate,
++          ),
+         PlanningOptions(model: viewModel, quantitative: false),
+       ],
+     );
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index abf5657..7979a89 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -113,6 +113,7 @@
+   "selectDate": "اختر التاريخ",
+   "selectPeriod": "اختر الفترة",
+   "noEndDate": "بلا تاريخ انتهاء",
++  "ongoing": "مستمر",
+   "notSet": "غير محدد",
+   "quantitative": "كمّي",
+   "recurring": "متكرر",
+@@ -196,6 +197,14 @@
+       }
+     }
+   },
++  "completedSummaryNoAverage": "{completed} مكتمل • لسه مفيش متوسط",
++  "@completedSummaryNoAverage": {
++    "placeholders": {
++      "completed": {
++        "type": "int"
++      }
++    }
++  },
+   "selectGoalToView": "اختر هدفًا لعرض تفاصيله.",
+   "noActionPlannedToday": "لا توجد مهمة مخططة لليوم.",
+   "frequency": "التكرار",
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 08d8dc6..37e5808 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -113,6 +113,7 @@
+   "selectDate": "Select date",
+   "selectPeriod": "Select period",
+   "noEndDate": "No end date",
++  "ongoing": "Ongoing",
+   "notSet": "Not set",
+   "quantitative": "Quantitative",
+   "recurring": "Recurring",
+@@ -196,6 +197,14 @@
+       }
+     }
+   },
++  "completedSummaryNoAverage": "{completed} completed • no average yet",
++  "@completedSummaryNoAverage": {
++    "placeholders": {
++      "completed": {
++        "type": "int"
++      }
++    }
++  },
+   "selectGoalToView": "Select a goal to view its details.",
+   "noActionPlannedToday": "No action planned for today.",
+   "frequency": "Frequency",
+diff --git a/lib/l10n/app_localizations.dart b/lib/l10n/app_localizations.dart
+index c663196..7660e1e 100644
+--- a/lib/l10n/app_localizations.dart
++++ b/lib/l10n/app_localizations.dart
+@@ -200,7 +200,7 @@ abstract class AppLocalizations {
+   /// No description provided for @behindScheduleFooter.
+   ///
+   /// In en, this message translates to:
+-  /// **'They are already spread over the remaining days, so finishing today's plan keeps you on track.'**
++  /// **'They are already spread over the remaining days, so finishing today\'s plan keeps you on track.'**
+   String get behindScheduleFooter;
+ 
+   /// No description provided for @welcome.
+@@ -557,6 +557,12 @@ abstract class AppLocalizations {
+   /// **'No end date'**
+   String get noEndDate;
+ 
++  /// No description provided for @ongoing.
++  ///
++  /// In en, this message translates to:
++  /// **'Ongoing'**
++  String get ongoing;
++
+   /// No description provided for @notSet.
+   ///
+   /// In en, this message translates to:
+@@ -953,6 +959,12 @@ abstract class AppLocalizations {
+   /// **'{completed} completed • {percent}% average progress'**
+   String completedSummary(int completed, int percent);
+ 
++  /// No description provided for @completedSummaryNoAverage.
++  ///
++  /// In en, this message translates to:
++  /// **'{completed} completed • no average yet'**
++  String completedSummaryNoAverage(int completed);
++
+   /// No description provided for @selectGoalToView.
+   ///
+   /// In en, this message translates to:
+diff --git a/lib/l10n/app_localizations_ar.dart b/lib/l10n/app_localizations_ar.dart
+index 1c4b3d6..86bb9d8 100644
+--- a/lib/l10n/app_localizations_ar.dart
++++ b/lib/l10n/app_localizations_ar.dart
+@@ -247,6 +247,9 @@ class AppLocalizationsAr extends AppLocalizations {
+   @override
+   String get noEndDate => 'بلا تاريخ انتهاء';
+ 
++  @override
++  String get ongoing => 'مستمر';
++
+   @override
+   String get notSet => 'غير محدد';
+ 
+@@ -458,6 +461,11 @@ class AppLocalizationsAr extends AppLocalizations {
+     return '$completed مكتمل • متوسط التقدّم $percent%';
+   }
+ 
++  @override
++  String completedSummaryNoAverage(int completed) {
++    return '$completed مكتمل • لسه مفيش متوسط';
++  }
++
+   @override
+   String get selectGoalToView => 'اختر هدفًا لعرض تفاصيله.';
+ 
+diff --git a/lib/l10n/app_localizations_en.dart b/lib/l10n/app_localizations_en.dart
+index 811926b..3c1a006 100644
+--- a/lib/l10n/app_localizations_en.dart
++++ b/lib/l10n/app_localizations_en.dart
+@@ -247,6 +247,9 @@ class AppLocalizationsEn extends AppLocalizations {
+   @override
+   String get noEndDate => 'No end date';
+ 
++  @override
++  String get ongoing => 'Ongoing';
++
+   @override
+   String get notSet => 'Not set';
+ 
+@@ -455,6 +458,11 @@ class AppLocalizationsEn extends AppLocalizations {
+     return '$completed completed • $percent% average progress';
+   }
+ 
++  @override
++  String completedSummaryNoAverage(int completed) {
++    return '$completed completed • no average yet';
++  }
++
+   @override
+   String get selectGoalToView => 'Select a goal to view its details.';
+ 
+diff --git a/test/goal_cubit_acceptance_test.dart b/test/goal_cubit_acceptance_test.dart
+index 75e0599..4df555f 100644
+--- a/test/goal_cubit_acceptance_test.dart
++++ b/test/goal_cubit_acceptance_test.dart
+@@ -136,7 +136,11 @@ void main() {
+     final savedGoal = cubit.state.goals.single;
+     expect(savedGoal.currentValue, 30);
+     expect(savedGoal.targetValue, 90);
+-    expect(savedGoal.progress, 1); // No previous scheduled days are due yet.
++    // Nothing is due before today, so there is no adherence rate to show:
++    // the screens print a dash instead of a misleading 100%.
++    expect(savedGoal.adherenceDueSessions, 0);
++    expect(savedGoal.showsAdherenceDash, isTrue);
++    expect(savedGoal.progress, 0);
+     expect(
+       savedGoal.currentValue / savedGoal.targetValue!,
+       closeTo(1 / 3, 0.000001),
+diff --git a/test/ongoing_habit_preview_test.dart b/test/ongoing_habit_preview_test.dart
+new file mode 100644
+index 0000000..5167f0e
+--- /dev/null
++++ b/test/ongoing_habit_preview_test.dart
+@@ -0,0 +1,287 @@
++// Previews for the ongoing-habit change: the goals list, the habit details
++// screen and the habit form, in Arabic and English.
++//
++//   flutter test test/ongoing_habit_preview_test.dart \
++//     --dart-define=SCREENSHOTS=true --update-goldens
++//
++// Renders against a seeded real SQLite (ffi) database at phone size with the
++// app's own themes and the test fonts, so the images show what a device
++// shows. Outside SCREENSHOTS mode this is only a render smoke test.
++import 'dart:io';
++
++import 'package:flutter/services.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/core/theme/app_theme.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/add_goal_bottom_sheet.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_body.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_details_body.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/habit_end_mode_field.dart';
++
++const _screenshots = bool.fromEnvironment('SCREENSHOTS');
++
++void main() {
++  final binding = TestWidgetsFlutterBinding.ensureInitialized();
++
++  setUpAll(() async {
++    final bytes = await File('test/fonts/Roboto.ttf').readAsBytes();
++    final arabicBytes = await File('test/fonts/NotoSansArabic.ttf').readAsBytes();
++    await (FontLoader(
++      'Roboto',
++    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
++    await (FontLoader(
++      'NotoSansArabic',
++    )..addFont(Future.value(ByteData.sublistView(arabicBytes)))).load();
++    await (FontLoader(
++      'Ahem',
++    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
++    final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '/tmp/flutter';
++    final iconBytes = await File(
++      '$flutterRoot/bin/cache/artifacts/material_fonts/'
++      'MaterialIcons-Regular.otf',
++    ).readAsBytes();
++    await (FontLoader(
++      'MaterialIcons',
++    )..addFont(Future.value(ByteData.sublistView(iconBytes)))).load();
++    binding;
++  });
++
++  late File databaseFile;
++  late GoalDatabase database;
++  late SqliteGoalRepository goalRepository;
++  late SqliteDailyActionRepository actionRepository;
++
++  setUp(() async {
++    SharedPreferences.setMockInitialValues({});
++    databaseFile = File(
++      '${Directory.systemTemp.path}${Platform.pathSeparator}'
++      'trajectory-preview-${DateTime.now().microsecondsSinceEpoch}.db',
++    );
++    database = GoalDatabase(databasePath: databaseFile.path);
++    goalRepository = SqliteGoalRepository(database: database);
++    actionRepository = SqliteDailyActionRepository(database: database);
++
++    final now = DateTime.now().toUtc();
++    final today = DateTime.utc(now.year, now.month, now.day);
++    final cubit = GoalCubit(
++      repository: goalRepository,
++      actionRepository: actionRepository,
++    );
++    // An ongoing habit that starts today: nothing is due yet, so the screens
++    // show a dash instead of 100%.
++    await cubit.addGoal(
++      Goal(
++        id: 'habit-ongoing',
++        title: 'Read 20 pages',
++        description: 'Every day, two sittings.',
++        type: GoalType.recurring,
++        startDate: today,
++        frequency: 2,
++        period: GoalPeriod.daily,
++        durationMinutes: 20,
++      ),
++    );
++    // A habit with an end date and real history: 7 of 10 past sessions done.
++    await cubit.addGoal(
++      Goal(
++        id: 'habit-dated',
++        title: 'Walk',
++        type: GoalType.recurring,
++        startDate: today.subtract(const Duration(days: 10)),
++        endDate: today.add(const Duration(days: 20)),
++        frequency: 1,
++        period: GoalPeriod.daily,
++        durationMinutes: 30,
++      ),
++    );
++    final past = (await actionRepository.getForGoal('habit-dated'))
++        .where((a) => a.actionDate.isBefore(today))
++        .take(7);
++    for (final action in past) {
++      await actionRepository.complete(action.id);
++    }
++  });
++
++  tearDown(() async {
++    await database.close();
++    if (databaseFile.existsSync()) {
++      await databaseFile.delete();
++    }
++  });
++
++  Future<void> pumpScreen(
++    WidgetTester tester,
++    Widget body,
++    String goldenName, {
++    Locale? locale,
++    bool dark = false,
++    bool capture = true,
++    Size physicalSize = const Size(390, 844),
++  }) async {
++    tester.view.physicalSize = physicalSize;
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final goalCubit = GoalCubit(
++      repository: goalRepository,
++      actionRepository: actionRepository,
++    );
++    final actionCubit = DailyActionCubit(
++      actionRepository: actionRepository,
++      goalRepository: goalRepository,
++    );
++    await tester.runAsync(() async {
++      await goalCubit.loadGoals();
++      await actionCubit.loadToday();
++      await tester.pumpWidget(
++        MultiBlocProvider(
++          providers: [
++            BlocProvider<GoalCubit>.value(value: goalCubit),
++            BlocProvider<DailyActionCubit>.value(value: actionCubit),
++          ],
++          child: MaterialApp(
++            debugShowCheckedModeBanner: false,
++            locale: locale,
++            supportedLocales: LocaleCubit.supported,
++            localizationsDelegates: appLocalizationsDelegates,
++            theme: (dark ? AppTheme.dark() : AppTheme.light()).copyWith(
++              textTheme: (dark ? AppTheme.dark() : AppTheme.light()).textTheme
++                  .apply(
++                    fontFamily: locale?.languageCode == 'ar'
++                        ? 'NotoSansArabic'
++                        : 'Roboto',
++                    fontFamilyFallback: const ['Roboto'],
++                  ),
++            ),
++            home: Scaffold(body: body),
++          ),
++        ),
++      );
++      for (var i = 0; i < 12; i++) {
++        await Future<void>.delayed(const Duration(milliseconds: 10));
++        await tester.pump(const Duration(milliseconds: 250));
++      }
++    });
++    expect(tester.takeException(), isNull);
++    if (_screenshots && capture) {
++      await expectLater(
++        find.byType(MaterialApp),
++        matchesGoldenFile('goldens/$goldenName.png'),
++      );
++    }
++  }
++
++  for (final lang in ['en', 'ar']) {
++    final tag = lang == 'ar' ? 'ar' : 'en';
++
++    testWidgets('ongoing habit list $tag', (tester) async {
++      await pumpScreen(
++        tester,
++        const GoalsBody(),
++        'ongoing_list_$tag',
++        locale: Locale(lang),
++      );
++    });
++
++    testWidgets('ongoing habit details $tag', (tester) async {
++      await pumpScreen(
++        tester,
++        const GoalsDetailsBody(goalId: 'habit-ongoing'),
++        'ongoing_details_$tag',
++        locale: Locale(lang),
++        physicalSize: const Size(390, 1900),
++      );
++    });
++
++    testWidgets('today session rows $tag', (tester) async {
++      await pumpScreen(
++        tester,
++        const DailyActionsBody(),
++        'sessions_$tag',
++        locale: Locale(lang),
++        physicalSize: const Size(390, 900),
++      );
++      // The stored unit for a habit with a duration is the English word
++      // 'minutes'; an Arabic screen must still read in Arabic.
++      if (lang == 'ar') {
++        expect(find.textContaining('دقيقة'), findsWidgets);
++        expect(find.textContaining('minutes'), findsNothing);
++      } else {
++        expect(find.textContaining('minutes'), findsWidgets);
++      }
++    });
++
++    testWidgets('ongoing habit form $tag', (tester) async {
++      await pumpScreen(
++        tester,
++        Builder(
++          builder: (c) => TextButton(
++            onPressed: () => addGoalBottomSheet(c),
++            child: const Text('open'),
++          ),
++        ),
++        'ongoing_form_$tag',
++        locale: Locale(lang),
++        capture: false,
++        physicalSize: const Size(390, 2400),
++      );
++      await tester.tap(find.text('open'));
++      await tester.pumpAndSettle();
++      await tester.tap(
++        find.text(lang == 'ar' ? 'متكرر' : 'Recurring').first,
++      );
++      await tester.pumpAndSettle();
++      expect(find.byType(HabitEndModeField), findsOneWidget);
++      await tester.ensureVisible(find.byType(HabitEndModeField));
++      await tester.pumpAndSettle();
++      if (_screenshots) {
++        await expectLater(
++          find.byType(MaterialApp),
++          matchesGoldenFile('goldens/ongoing_form_$tag.png'),
++        );
++      }
++    });
++
++    testWidgets('dated habit form $tag', (tester) async {
++      await pumpScreen(
++        tester,
++        Builder(
++          builder: (c) => TextButton(
++            onPressed: () => addGoalBottomSheet(c),
++            child: const Text('open'),
++          ),
++        ),
++        'dated_form_$tag',
++        locale: Locale(lang),
++        capture: false,
++        physicalSize: const Size(390, 2400),
++      );
++      await tester.tap(find.text('open'));
++      await tester.pumpAndSettle();
++      await tester.tap(
++        find.text(lang == 'ar' ? 'متكرر' : 'Recurring').first,
++      );
++      await tester.pumpAndSettle();
++      await tester.tap(find.text(lang == 'ar' ? 'تاريخ الانتهاء' : 'End Date'));
++      await tester.pumpAndSettle();
++      await tester.ensureVisible(find.byType(HabitEndModeField));
++      await tester.pumpAndSettle();
++      if (_screenshots) {
++        await expectLater(
++          find.byType(MaterialApp),
++          matchesGoldenFile('goldens/dated_form_$tag.png'),
++        );
++      }
++    });
++  }
++}
+diff --git a/test/ongoing_habit_test.dart b/test/ongoing_habit_test.dart
+new file mode 100644
+index 0000000..a510abc
+--- /dev/null
++++ b/test/ongoing_habit_test.dart
+@@ -0,0 +1,543 @@
++import 'dart:io';
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
++
++/// Calendar today in UTC, the unit every planner and repository compares.
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++DateTime day(int offset) => today().add(Duration(days: offset));
++
++Goal habit({DateTime? start, DateTime? end, int frequency = 1}) {
++  return Goal(
++    id: 'habit-1',
++    title: 'Read',
++    type: GoalType.recurring,
++    startDate: start ?? today(),
++    endDate: end,
++    frequency: frequency,
++    period: GoalPeriod.daily,
++  );
++}
++
++void main() {
++  group('RecurringHorizon', () {
++    const horizon = RecurringHorizon();
++
++    test('a habit with an end date plans up to that date', () {
++      final goal = habit(end: day(10));
++      expect(horizon.planningEnd(goal, today()), day(10));
++      expect(RecurringHorizon.isOngoing(goal), isFalse);
++    });
++
++    test('an ongoing habit keeps a window ahead of today', () {
++      final goal = habit(start: day(-30));
++      expect(horizon.planningEnd(goal, today()), day(90));
++      expect(RecurringHorizon.isOngoing(goal), isTrue);
++    });
++
++    test('an ongoing habit starting later plans from its start date', () {
++      final goal = habit(start: day(20));
++      expect(horizon.rollingStart(goal, today()), day(20));
++      expect(horizon.planningEnd(goal, today()), day(110));
++    });
++
++    test('the rolling window never starts before today', () {
++      final goal = habit(start: day(-40));
++      expect(horizon.rollingStart(goal, today()), today());
++    });
++  });
++
++  group('Goal', () {
++    test('a habit may have no end date', () {
++      expect(habit().endDate, isNull);
++    });
++
++    test('a dash is shown only when no session was due', () {
++      final fresh = habit().copyWith(adherenceDueSessions: 0);
++      expect(fresh.showsAdherenceDash, isTrue);
++      expect(habit().showsAdherenceDash, isFalse);
++      expect(
++        habit().copyWith(adherenceDueSessions: 3).showsAdherenceDash,
++        isFalse,
++      );
++    });
++
++    test('a habit with an end date still rejects one before the start', () {
++      expect(
++        () => habit(start: day(5), end: day(1)),
++        throwsArgumentError,
++      );
++    });
++  });
++
++  group('adherence', () {
++    late File databaseFile;
++    late GoalDatabase database;
++    late SqliteGoalRepository goalRepository;
++    late SqliteDailyActionRepository actionRepository;
++
++    setUp(() {
++      databaseFile = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'trajectory-ongoing-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      database = GoalDatabase(databasePath: databaseFile.path);
++      goalRepository = SqliteGoalRepository(database: database);
++      actionRepository = SqliteDailyActionRepository(database: database);
++    });
++
++    tearDown(() async {
++      await database.close();
++      if (databaseFile.existsSync()) {
++        await databaseFile.delete();
++      }
++    });
++
++    test('a habit starting today has nothing due yet, not 100%', () async {
++      await goalRepository.saveGoal(habit());
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.adherenceDueSessions, 0);
++      expect(goal.adherenceRate, 0);
++      expect(goal.progress, 0);
++      expect(goal.showsAdherenceDash, isTrue);
++    });
++
++    test('a habit that started yesterday counts only past sessions', () async {
++      await goalRepository.saveGoal(habit(start: day(-1), frequency: 2));
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.adherenceDueSessions, 2);
++      expect(goal.showsAdherenceDash, isFalse);
++      expect(goal.progress, 0);
++    });
++
++    test('one of two past sessions completed is half', () async {
++      await goalRepository.saveGoal(habit(start: day(-1), frequency: 2));
++      await actionRepository.generateMissing([
++        DailyAction(
++          id: 'a-1',
++          goalId: 'habit-1',
++          actionDate: day(-1),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++        DailyAction(
++          id: 'a-2',
++          goalId: 'habit-1',
++          actionDate: day(-1),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++      ]);
++      await actionRepository.complete('a-1');
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.progress, 0.5);
++      expect(goal.status, GoalStatus.active);
++    });
++
++    test('an ongoing habit is measured up to today, not past its window',
++        () async {
++      await goalRepository.saveGoal(habit(start: day(-3)));
++      await actionRepository.generateMissing([
++        for (var offset = -3; offset < 0; offset++)
++          DailyAction(
++            id: 'a$offset',
++            goalId: 'habit-1',
++            actionDate: day(offset),
++            plannedValue: 1,
++            unit: 'session',
++          ),
++      ]);
++      await actionRepository.complete('a-3');
++      await actionRepository.complete('a-2');
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.adherenceDueSessions, 3);
++      expect(goal.progress, closeTo(2 / 3, 1e-9));
++    });
++  });
++
++  group('rolling window', () {
++    late File databaseFile;
++    late GoalDatabase database;
++    late SqliteGoalRepository goalRepository;
++    late SqliteDailyActionRepository actionRepository;
++
++    setUp(() {
++      databaseFile = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'trajectory-window-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      database = GoalDatabase(databasePath: databaseFile.path);
++      goalRepository = SqliteGoalRepository(database: database);
++      actionRepository = SqliteDailyActionRepository(database: database);
++    });
++
++    tearDown(() async {
++      await database.close();
++      if (databaseFile.existsSync()) {
++        await databaseFile.delete();
++      }
++    });
++
++    Future<List<DailyAction>> actions() =>
++        actionRepository.getForGoal('habit-1');
++
++    test('adding an ongoing habit plans the whole window', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++
++      final planned = await actions();
++      expect(planned.length, RecurringHorizon.defaultWindowDays + 1);
++      expect(planned.first.actionDate, today());
++      expect(planned.last.actionDate, day(90));
++
++      final goal = cubit.state.goals.single;
++      expect(goal.endDate, isNull);
++      expect(goal.targetValue, isNull);
++      expect(goal.status, GoalStatus.active);
++    });
++
++    test('a short window is extended back to the horizon', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++      final db = await database.database;
++      await db.delete(
++        'daily_actions',
++        where: 'goal_id = ? AND action_date > ?',
++        whereArgs: ['habit-1', day(5).toIso8601String()],
++      );
++      expect((await actions()).last.actionDate, day(5));
++
++      await DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      ).generateMissingActions();
++
++      expect((await actions()).last.actionDate, day(90));
++    });
++
++    test('a long gap still plans today for an ongoing habit', () async {
++      await goalRepository.saveGoal(habit(start: day(-200)));
++      await actionRepository.generateMissing([
++        for (var offset = -200; offset <= -190; offset++)
++          DailyAction(
++            id: 'old$offset',
++            goalId: 'habit-1',
++            actionDate: day(offset),
++            plannedValue: 1,
++            unit: 'session',
++          ),
++      ]);
++
++      await DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      ).generateMissingActions();
++
++      final planned = await actions();
++      expect(
++        planned.where((a) => a.actionDate == today()),
++        isNotEmpty,
++      );
++      expect(planned.last.actionDate, day(90));
++    });
++
++    test('giving an ongoing habit an end date trims the window', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++      final goal = cubit.state.goals.single;
++      await cubit.updateGoal(goal.copyWith(endDate: day(5)));
++
++      final planned = await actions();
++      expect(planned.last.actionDate, day(5));
++      expect(cubit.state.goals.single.endDate, day(5));
++    });
++  });
++
++  group('refresh cost', () {
++    late File databaseFile;
++    late GoalDatabase database;
++    late SqliteGoalRepository goalRepository;
++    late SqliteDailyActionRepository actionRepository;
++
++    setUp(() {
++      databaseFile = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'trajectory-cost-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      database = GoalDatabase(databasePath: databaseFile.path);
++      goalRepository = SqliteGoalRepository(database: database);
++      actionRepository = SqliteDailyActionRepository(database: database);
++    });
++
++    tearDown(() async {
++      await database.close();
++      if (databaseFile.existsSync()) {
++        await databaseFile.delete();
++      }
++    });
++
++    test('a full window is not rewritten by a refresh', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++      // A value the planner would never produce: if the window were rebuilt
++      // it would come back as the planned 1.
++      final db = await database.database;
++      await db.update(
++        'daily_actions',
++        {'planned_value': 99.0},
++        where: 'goal_id = ? AND action_date = ?',
++        whereArgs: ['habit-1', day(60).toIso8601String()],
++      );
++
++      await DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      ).generateMissingActions();
++
++      final row = (await actionRepository.getForDate(day(60))).single;
++      expect(row.plannedValue, 99.0);
++    });
++
++    test('a short window is still rebuilt', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++      final db = await database.database;
++      await db.delete(
++        'daily_actions',
++        where: 'goal_id = ? AND action_date > ?',
++        whereArgs: ['habit-1', day(10).toIso8601String()],
++      );
++
++      await DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      ).generateMissingActions();
++
++      expect(
++        (await actionRepository.getForGoal('habit-1')).last.actionDate,
++        day(90),
++      );
++    });
++
++    test('the last planned date is one lookup', () async {
++      await goalRepository.saveGoal(habit());
++      expect(await actionRepository.lastPlannedDate('habit-1'), isNull);
++      await actionRepository.generateMissing([
++        DailyAction(
++          id: 'one',
++          goalId: 'habit-1',
++          actionDate: day(3),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++      ]);
++      expect(await actionRepository.lastPlannedDate('habit-1'), day(3));
++    });
++
++    test('only skipped rows are read for the reversible list', () async {
++      await goalRepository.saveGoal(habit(start: day(-5)));
++      await actionRepository.generateMissing([
++        for (var offset = -5; offset < 0; offset++)
++          DailyAction(
++            id: 'row$offset',
++            goalId: 'habit-1',
++            actionDate: day(offset),
++            plannedValue: 1,
++            unit: 'session',
++          ),
++      ]);
++      await actionRepository.complete('row-5');
++      await actionRepository.skip('row-4');
++
++      final skipped = await actionRepository.getSkippedForGoal('habit-1');
++      expect(skipped.map((a) => a.id), ['row-4']);
++    });
++
++    test('counts tell open from finished without row payloads', () async {
++      await goalRepository.saveGoal(habit());
++      await actionRepository.generateMissing([
++        DailyAction(
++          id: 'open',
++          goalId: 'habit-1',
++          actionDate: day(1),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++        DailyAction(
++          id: 'done',
++          goalId: 'habit-1',
++          actionDate: today(),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++      ]);
++      await actionRepository.complete('done');
++
++      final counts = await actionRepository.actionCounts('habit-1');
++      expect(counts.total, 2);
++      expect(counts.open, 1);
++    });
++
++    test('the chart reads only its own window and goal', () async {
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.addGoal(habit());
++      await cubit.addGoal(
++        Goal(
++          id: 'habit-2',
++          title: 'Walk',
++          type: GoalType.recurring,
++          startDate: today(),
++          frequency: 1,
++          period: GoalPeriod.daily,
++          durationMinutes: 30,
++        ),
++      );
++      final actionCubit = DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      );
++      final days = await actionCubit.loadRecentActivity(
++        cubit.state.goals.firstWhere((g) => g.id == 'habit-1'),
++      );
++
++      expect(days.length, 14);
++      // One session of one minute for this habit, not this habit plus the
++      // other one on the same day.
++      expect(days.last.planned, 1);
++    });
++
++    test('habit details do not read history for pace statistics', () async {
++      await goalRepository.saveGoal(habit(start: day(-30)));
++      final actionCubit = DailyActionCubit(
++        actionRepository: actionRepository,
++        goalRepository: goalRepository,
++      );
++      expect(
++        await actionCubit.loadGoalStats(habit(start: day(-30))),
++        isNull,
++      );
++    });
++  });
++
++  group('completion', () {
++    late File databaseFile;
++    late GoalDatabase database;
++    late SqliteGoalRepository goalRepository;
++    late SqliteDailyActionRepository actionRepository;
++
++    setUp(() {
++      databaseFile = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'trajectory-done-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      database = GoalDatabase(databasePath: databaseFile.path);
++      goalRepository = SqliteGoalRepository(database: database);
++      actionRepository = SqliteDailyActionRepository(database: database);
++    });
++
++    tearDown(() async {
++      await database.close();
++      if (databaseFile.existsSync()) {
++        await databaseFile.delete();
++      }
++    });
++
++    Future<void> seed(Goal goal) async {
++      await goalRepository.saveGoal(goal);
++      await actionRepository.generateMissing([
++        DailyAction(
++          id: 'done-1',
++          goalId: goal.id,
++          actionDate: today(),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++        DailyAction(
++          id: 'done-2',
++          goalId: goal.id,
++          actionDate: day(1),
++          plannedValue: 1,
++          unit: 'session',
++        ),
++      ]);
++    }
++
++    test('an ongoing habit is not completed when its actions run out',
++        () async {
++      await seed(habit());
++      await actionRepository.complete('done-1');
++      await actionRepository.complete('done-2');
++
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.status, GoalStatus.active);
++    });
++
++    test('a habit with an end date still completes', () async {
++      await seed(habit(end: day(1)));
++      await actionRepository.complete('done-1');
++      await actionRepository.complete('done-2');
++
++      final goal = (await goalRepository.getGoals()).single;
++      expect(goal.status, GoalStatus.completed);
++    });
++
++    test('loading goals does not complete an ongoing habit', () async {
++      await seed(habit());
++      await actionRepository.complete('done-1');
++      await actionRepository.complete('done-2');
++
++      final cubit = GoalCubit(
++        repository: goalRepository,
++        actionRepository: actionRepository,
++      );
++      await cubit.loadGoals();
++
++      expect(cubit.state.goals.single.status, GoalStatus.active);
++    });
++  });
++
++  group('goals screen status', () {
++    test('a habit with nothing due yet is not off track', () {
++      const state = GoalState();
++      final fresh = habit().copyWith(adherenceDueSessions: 0);
++      expect(
++        state.scheduleStatus(fresh),
++        GoalScheduleStatus.onTrack,
++      );
++      final behind = habit().copyWith(
++        adherenceDueSessions: 3,
++        adherenceRate: 0.5,
++      );
++      expect(state.scheduleStatus(behind), GoalScheduleStatus.offTrack);
++    });
++  });
++}
+diff --git a/test/ongoing_habit_ui_test.dart b/test/ongoing_habit_ui_test.dart
+new file mode 100644
+index 0000000..25bc006
+--- /dev/null
++++ b/test/ongoing_habit_ui_test.dart
+@@ -0,0 +1,234 @@
++import 'dart:io';
++
++import 'package:flutter/services.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/core/utils/quantity_display.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/core/theme/app_theme.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_form_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_form_state.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/active_goals_tile.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/details_summary_box.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goal_date_field.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/recurring_goal_fields.dart';
++
++ThemeData _withFont(ThemeData base, String lang) => base.copyWith(
++  textTheme: base.textTheme.apply(
++    fontFamily: lang == 'ar' ? 'NotoSansArabic' : 'Roboto',
++  ),
++);
++
++DateTime today() {
++  final now = DateTime.now();
++  return DateTime.utc(now.year, now.month, now.day);
++}
++
++Goal ongoingHabit({int dueSessions = 0, double rate = 0}) {
++  return Goal(
++    id: 'habit-1',
++    title: 'Read',
++    type: GoalType.recurring,
++    startDate: today(),
++    frequency: 2,
++    period: GoalPeriod.daily,
++    adherenceRate: rate,
++    adherenceDueSessions: dueSessions,
++  );
++}
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  setUpAll(() async {
++    Future<void> load(String family, String path) async {
++      final bytes = await File(path).readAsBytes();
++      await (FontLoader(
++        family,
++      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
++    }
++
++    await load('Roboto', 'test/fonts/Roboto.ttf');
++    await load('NotoSansArabic', 'test/fonts/NotoSansArabic.ttf');
++    final icons = File(
++      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/'
++      'material_fonts/MaterialIcons-Regular.otf',
++    );
++    if (icons.existsSync()) {
++      await load('MaterialIcons', icons.path);
++    }
++  });
++
++  Future<void> pump(
++    WidgetTester tester,
++    Widget child, {
++    String lang = 'en',
++  }) async {
++    tester.view.physicalSize = const Size(390, 844);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    await tester.pumpWidget(
++      MaterialApp(
++        locale: Locale(lang),
++        supportedLocales: LocaleCubit.supported,
++        localizationsDelegates: appLocalizationsDelegates,
++        theme: _withFont(AppTheme.light(), lang),
++        home: Scaffold(
++          body: Padding(
++            padding: const EdgeInsets.all(20),
++            child: SingleChildScrollView(child: child),
++          ),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++  }
++
++  group('habit form', () {
++    testWidgets('starts on ongoing with no end date field', (tester) async {
++      final cubit = GoalFormCubit(initialType: GoalType.recurring);
++      addTearDown(cubit.close);
++      await pump(
++        tester,
++        BlocBuilder<GoalFormCubit, GoalFormState>(
++          bloc: cubit,
++          builder: (context, state) =>
++              Form(child: RecurringGoalFields(viewModel: cubit)),
++        ),
++      );
++
++      expect(cubit.endDate, isNull);
++      expect(find.text('Ongoing'), findsOneWidget);
++      expect(find.text('End Date'), findsOneWidget);
++      expect(find.byType(GoalDateField), findsOneWidget);
++
++      final chips = tester
++          .widgetList<ChoiceChip>(find.byType(ChoiceChip))
++          .toList();
++      expect(chips.length, 2);
++      expect(chips.first.selected, isTrue);
++      expect(chips.last.selected, isFalse);
++    });
++
++    testWidgets('choosing a date reveals the end date field', (tester) async {
++      final cubit = GoalFormCubit(initialType: GoalType.recurring);
++      addTearDown(cubit.close);
++      await pump(
++        tester,
++        BlocBuilder<GoalFormCubit, GoalFormState>(
++          bloc: cubit,
++          builder: (context, state) =>
++              Form(child: RecurringGoalFields(viewModel: cubit)),
++        ),
++      );
++
++      await tester.tap(find.text('End Date'));
++      await tester.pumpAndSettle();
++
++      expect(cubit.endDate, today().add(const Duration(days: 30)));
++      expect(find.byType(GoalDateField), findsNWidgets(2));
++
++      await tester.tap(find.text('Ongoing'));
++      await tester.pumpAndSettle();
++
++      expect(cubit.endDate, isNull);
++      expect(find.byType(GoalDateField), findsOneWidget);
++    });
++
++    testWidgets('a habit with no end date can be created', (tester) async {
++      final cubit = GoalFormCubit(initialType: GoalType.recurring);
++      addTearDown(cubit.close);
++      await pump(
++        tester,
++        BlocBuilder<GoalFormCubit, GoalFormState>(
++          bloc: cubit,
++          builder: (context, state) =>
++              Form(child: RecurringGoalFields(viewModel: cubit)),
++        ),
++      );
++
++      cubit.titleController.text = 'Read';
++      cubit.frequencyController.text = '2';
++      cubit.setPeriod(GoalPeriod.daily);
++      cubit.setStartDate(today());
++
++      final goal = cubit.createGoal();
++      expect(goal.endDate, isNull);
++      expect(goal.type, GoalType.recurring);
++      cubit.validatePlan(goal);
++    });
++
++    testWidgets('Arabic labels the ongoing chip', (tester) async {
++      final cubit = GoalFormCubit(initialType: GoalType.recurring);
++      addTearDown(cubit.close);
++      await pump(
++        tester,
++        BlocBuilder<GoalFormCubit, GoalFormState>(
++          bloc: cubit,
++          builder: (context, state) =>
++              Form(child: RecurringGoalFields(viewModel: cubit)),
++        ),
++        lang: 'ar',
++      );
++
++      expect(find.text('مستمر'), findsOneWidget);
++    });
++  });
++
++  group('session rows', () {
++    testWidgets('Arabic labels a session duration in Arabic', (tester) async {
++      await pump(
++        tester,
++        Builder(
++          builder: (context) => Text(quantityDisplay(context, 20, 'minutes')),
++        ),
++        lang: 'ar',
++      );
++
++      expect(find.text('20 دقيقة'), findsOneWidget);
++      expect(find.textContaining('minutes'), findsNothing);
++    });
++
++    testWidgets('English keeps the duration unchanged', (tester) async {
++      await pump(
++        tester,
++        Builder(
++          builder: (context) => Text(quantityDisplay(context, 20, 'minutes')),
++        ),
++      );
++
++      expect(find.text('20 minutes'), findsOneWidget);
++    });
++  });
++
++  group('screens', () {
++    testWidgets('details shows a dash instead of 100%', (tester) async {
++      await pump(tester, DetailsSummaryBox(goal: ongoingHabit()));
++
++      expect(find.text('—'), findsNWidgets(3));
++      expect(find.text('100%'), findsNothing);
++    });
++
++    testWidgets('details shows the rate once sessions were due', (tester) async {
++      await pump(
++        tester,
++        DetailsSummaryBox(goal: ongoingHabit(dueSessions: 4, rate: 0.5)),
++      );
++
++      expect(find.text('50%'), findsNWidgets(3));
++      expect(find.text('—'), findsNothing);
++    });
++
++    testWidgets('the goals tile shows a dash and ongoing', (tester) async {
++      await pump(tester, ActiveGoalsTile(goal: ongoingHabit()));
++
++      expect(find.text('—'), findsOneWidget);
++      expect(find.text('Ongoing'), findsOneWidget);
++      expect(find.text('0%'), findsNothing);
++    });
++  });
++}
+diff --git a/test/quantity_display_test.dart b/test/quantity_display_test.dart
+index 80654d8..479ce29 100644
+--- a/test/quantity_display_test.dart
++++ b/test/quantity_display_test.dart
+@@ -16,6 +16,14 @@ void main() {
+     expect(quantityLabel(.01, 'minutes'), '600 ms');
+     expect(quantityLabel(3, 'km'), '3 km');
+   });
++  test('time units read in the app language', () {
++    expect(quantityLabel(20, 'minutes'), '20 minutes');
++    expect(quantityLabel(1, 'minutes'), '1 minute');
++    expect(quantityLabel(20, 'minutes', arabic: true), '20 دقيقة');
++    expect(quantityLabel(5, 'minutes', arabic: true), '5 دقائق');
++    expect(quantityLabel(2, 'hours', arabic: true), '2 ساعة');
++    expect(quantityLabel(20, 'دقيقة', arabic: true), '20 دقيقة');
++  });
+   test('custom and indivisible units never show zero for positive work', () {
+     expect(quantityLabel(.3, 'page'), 'Less than 1 page');
+     expect(quantityLabel(.01, 'custom', arabic: true), 'أقل من ١ custom');

@@ -22,6 +22,7 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   final GoalRepository _goalRepository;
   final GoalPlanningService _planningService;
   final PlanShortfallService _shortfallService = PlanShortfallService();
+  static const RecurringHorizon _horizon = RecurringHorizon();
 
   Future<void> loadToday() async {
     await _run(() async {
@@ -61,10 +62,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       final target = goal.targetValue;
       final unit = goal.unit;
       if (goal.type == GoalType.recurring &&
-          goal.endDate != null &&
           goal.frequency != null &&
           goal.period != null) {
-        await _recalculateGoal(goal);
+        await _refreshRecurring(goal);
         continue;
       }
       if (goal.type != GoalType.quantitative ||
@@ -167,6 +167,9 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   /// Returns null for goals without a target and end date.
   Future<GoalStats?> loadGoalStats(Goal goal) async {
     if (goal.needsReview) return null;
+    // Habit details show adherence, never these pace statistics, so a habit
+    // must not pay for reading its history here.
+    if (goal.type == GoalType.recurring) return null;
     final endDate = goal.deadline ?? goal.endDate;
     final target = goal.targetValue;
     if (endDate == null || target == null || target <= 0) {
@@ -189,7 +192,13 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     Goal goal, {
     int days = 14,
   }) async {
-    final actions = await _actionRepository.getForGoal(goal.id);
+    // Only the days the chart shows are read, never the goal's whole
+    // history, so the cost stays flat however long the habit runs.
+    final now = _calendarDate(DateTime.now());
+    final start = now.subtract(Duration(days: days - 1));
+    final actions = (await _actionRepository.getForDateRange(start, now))
+        .where((action) => action.goalId == goal.id)
+        .toList();
     return bucketActivity(actions, DateTime.now(), days);
   }
 
@@ -323,6 +332,11 @@ class DailyActionCubit extends Cubit<DailyActionState> {
   /// extends the window by this many days so all history stays reachable.
   static const int overdueWindowDays = 14;
 
+  /// How much runway an ongoing habit's window must have left before a
+  /// refresh rewrites it. Shorter than the window itself, so most refreshes
+  /// are a single lookup.
+  static const int _windowRefreshDays = 30;
+
   int _overdueDays = overdueWindowDays;
 
   Future<void> _refreshToday() async {
@@ -358,13 +372,18 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       firstDate,
       today,
     )).where((a) => activeIds.contains(a.goalId)).toList();
-    // Skips stay reversible after leaving today's overdue window.
+    // Skips stay reversible after leaving today's overdue window. Only the
+    // skipped rows are read: the goal's completed history is not needed here
+    // and grows with its age.
+    final repository = _actionRepository;
     for (final goal in goals.where((g) => activeIds.contains(g.id))) {
-      for (final a in await _actionRepository.getForGoal(goal.id)) {
-        if (a.status == DailyActionStatus.skipped &&
-            !actions.any((x) => x.id == a.id)) {
-          actions.add(a);
-        }
+      final skipped = repository is SqliteDailyActionRepository
+          ? await repository.getSkippedForGoal(goal.id)
+          : (await repository.getForGoal(goal.id))
+                .where((a) => a.status == DailyActionStatus.skipped)
+                .toList();
+      for (final a in skipped) {
+        if (!actions.any((x) => x.id == a.id)) actions.add(a);
       }
     }
     final olderCount = await _actionRepository.countBefore(firstDate);
@@ -444,6 +463,23 @@ class DailyActionCubit extends Cubit<DailyActionState> {
     return hasFuturePending ? today.add(const Duration(days: 1)) : today;
   }
 
+  /// Rebuilds a habit's plan only when it needs rebuilding. A habit with an
+  /// end date is replanned as before; an ongoing habit only when its rolling
+  /// window is running short, so a refresh does not rewrite about ninety days
+  /// of rows on every app open or completed session.
+  Future<void> _refreshRecurring(Goal goal) async {
+    if (RecurringHorizon.isOngoing(goal)) {
+      final repository = _actionRepository;
+      if (repository is SqliteDailyActionRepository) {
+        final last = await repository.lastPlannedDate(goal.id);
+        final today = _calendarDate(DateTime.now());
+        final runway = today.add(const Duration(days: _windowRefreshDays));
+        if (last != null && !last.isBefore(runway)) return;
+      }
+    }
+    await _recalculateGoal(goal);
+  }
+
   Future<void> _recalculateGoal(Goal goal, {DateTime? fromDate}) async {
     try {
       final shortfall = await _calculateGoal(goal, fromDate: fromDate);
@@ -494,22 +530,25 @@ class DailyActionCubit extends Cubit<DailyActionState> {
       return null;
     }
     if (goal.type == GoalType.recurring &&
-        goal.endDate != null &&
         goal.frequency != null &&
         goal.period != null) {
-      final today = _calendarDate(DateTime.now());
+      final now = DateTime.now();
+      final today = _calendarDate(now);
       var startDate = _calendarDate(fromDate ?? today);
       final goalStart = _calendarDate(goal.startDate);
       if (goalStart.isAfter(startDate)) {
         startDate = goalStart;
       }
-      if (startDate.isAfter(_calendarDate(goal.endDate!))) {
+      // A habit with no end date is replanned into a rolling window that
+      // always reaches the horizon; a finite one stops at its end date.
+      final endDate = _horizon.planningEnd(goal, now);
+      if (startDate.isAfter(endDate)) {
         return null;
       }
       final plan = _planningService.planRecurring(
         goalId: goal.id,
         startDate: goal.startDate,
-        endDate: goal.endDate!,
+        endDate: endDate,
         frequency: goal.frequency!,
         period: goal.period!,
         durationMinutes: goal.durationMinutes,

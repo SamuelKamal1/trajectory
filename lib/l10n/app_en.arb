@@ -113,6 +113,7 @@
   "selectDate": "Select date",
   "selectPeriod": "Select period",
   "noEndDate": "No end date",
+  "ongoing": "Ongoing",
   "notSet": "Not set",
   "quantitative": "Quantitative",
   "recurring": "Recurring",
@@ -192,6 +193,14 @@
         "type": "int"
       },
       "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "completedSummaryNoAverage": "{completed} completed • no average yet",
+  "@completedSummaryNoAverage": {
+    "placeholders": {
+      "completed": {
         "type": "int"
       }
     }

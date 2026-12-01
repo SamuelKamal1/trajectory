@@ -3,9 +3,16 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
 
 class CustomCircularProgressIndicator extends StatelessWidget {
-  const CustomCircularProgressIndicator({super.key, this.progress = 0.7});
+  const CustomCircularProgressIndicator({
+    super.key,
+    this.progress = 0.7,
+    this.label,
+  });
 
   final double progress;
+
+  /// Replaces the percentage in the middle, for a value that has no rate yet.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +31,7 @@ class CustomCircularProgressIndicator extends StatelessWidget {
           ),
         ),
         Text(
-          '${(progress.clamp(0, 1) * 100).round()}%',
+          label ?? '${(progress.clamp(0, 1) * 100).round()}%',
           style: Styles.textStyle18(context),
         ),
       ],

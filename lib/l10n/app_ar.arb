@@ -113,6 +113,7 @@
   "selectDate": "اختر التاريخ",
   "selectPeriod": "اختر الفترة",
   "noEndDate": "بلا تاريخ انتهاء",
+  "ongoing": "مستمر",
   "notSet": "غير محدد",
   "quantitative": "كمّي",
   "recurring": "متكرر",
@@ -192,6 +193,14 @@
         "type": "int"
       },
       "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "completedSummaryNoAverage": "{completed} مكتمل • لسه مفيش متوسط",
+  "@completedSummaryNoAverage": {
+    "placeholders": {
+      "completed": {
         "type": "int"
       }
     }

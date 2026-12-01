@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/date_format.dart';
+import 'package:trajectory/core/utils/empty_value.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/views/widgets/goal_shortfall_card.dart';
@@ -80,7 +81,9 @@ class ActiveGoalsTile extends StatelessWidget {
                     child: Text(
                       deadline == null
                           ? (currentGoal.endDate == null
-                                ? context.l10n.noEndDate
+                                ? (currentGoal.type == GoalType.recurring
+                                      ? context.l10n.ongoing
+                                      : context.l10n.noEndDate)
                                 : context.l10n.endsDate(
                                     _formatDate(context, currentGoal.endDate!),
                                   ))
@@ -101,6 +104,8 @@ class ActiveGoalsTile extends StatelessWidget {
         Text(
           currentGoal.needsReview
               ? context.l10n.needsReview
+              : currentGoal.showsAdherenceDash
+              ? emptyValueDash
               : '${(progress * 100).round()}%',
           style: Styles.textStyle14(
             context,

@@ -112,9 +112,10 @@ class GoalState {
 
   GoalScheduleStatus scheduleStatus(Goal goal) {
     if (goal.type == GoalType.recurring) {
-      return goal.isCompleted
-          ? GoalScheduleStatus.completed
-          : goal.progress >= 1
+      if (goal.isCompleted) return GoalScheduleStatus.completed;
+      // Nothing has been due yet, so there is nothing to be behind on.
+      if (goal.showsAdherenceDash) return GoalScheduleStatus.onTrack;
+      return goal.progress >= 1
           ? GoalScheduleStatus.onTrack
           : GoalScheduleStatus.offTrack;
     }

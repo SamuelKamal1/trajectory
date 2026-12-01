@@ -248,6 +248,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noEndDate => 'No end date';
 
   @override
+  String get ongoing => 'Ongoing';
+
+  @override
   String get notSet => 'Not set';
 
   @override
@@ -453,6 +456,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String completedSummary(int completed, int percent) {
     return '$completed completed • $percent% average progress';
+  }
+
+  @override
+  String completedSummaryNoAverage(int completed) {
+    return '$completed completed • no average yet';
   }
 
   @override

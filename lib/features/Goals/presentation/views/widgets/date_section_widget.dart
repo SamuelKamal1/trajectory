@@ -32,6 +32,7 @@ class DateSectionWidget extends StatelessWidget {
                 goal.type == GoalType.quantitative
                     ? goal.deadline
                     : goal.endDate,
+                ongoing: goal.type == GoalType.recurring,
               ),
             ),
           ),
@@ -40,9 +41,13 @@ class DateSectionWidget extends StatelessWidget {
     );
   }
 
-  String _formatDate(BuildContext context, DateTime? date) {
+  String _formatDate(
+    BuildContext context,
+    DateTime? date, {
+    bool ongoing = false,
+  }) {
     if (date == null) {
-      return context.l10n.notSet;
+      return ongoing ? context.l10n.ongoing : context.l10n.notSet;
     }
     return formatShortDate(
       date,

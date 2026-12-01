@@ -18,6 +18,7 @@ class GoalCubit extends Cubit<GoalState> {
   final GoalRepository _repository;
   final DailyActionRepository _actionRepository;
   final GoalPlanningService _planningService;
+  static const RecurringHorizon _horizon = RecurringHorizon();
 
   void selectFilter(int index) {
     emit(state.copyWith(selectedFilter: index));
@@ -91,9 +92,10 @@ class GoalCubit extends Cubit<GoalState> {
       // extension) re-dealt today a full fresh share on top of what was
       // already done, adding extra tasks to Today.
       final today = _calendarDate(DateTime.now());
-      final todayActions = (await _actionRepository.getForGoal(goal.id))
-          .where((a) => _calendarDate(a.actionDate) == today)
-          .toList();
+      final todayActions =
+          (await _actionRepository.getForDateRange(today, today))
+              .where((a) => a.goalId == goal.id)
+              .toList();
       final closedToday = todayActions.any(
         (a) =>
             a.status == DailyActionStatus.completed ||
@@ -176,6 +178,14 @@ class GoalCubit extends Cubit<GoalState> {
       }
       return goal;
     }
+    // An ongoing habit has no fixed amount of work: its window keeps moving,
+    // so a saved total would block completing sessions once the window's
+    // total is reached. Only habits with an end date keep a plan total.
+    if (goal.endDate == null) {
+      return goal.targetValue == null
+          ? goal
+          : goal.copyWith(clearTargetValue: true);
+    }
     return goal.copyWith(
       targetValue: plan.remainingAmount < goal.currentValue
           ? goal.currentValue
@@ -197,16 +207,17 @@ class GoalCubit extends Cubit<GoalState> {
       }
       // A recurring goal finishes when its last planned action is done.
       // Complete it on load as well, so goals finished through skips or
-      // older builds stop counting as active.
-      if (goal.status == GoalStatus.active) {
-        final actions = await _actionRepository.getForGoal(goal.id);
-        final hasOpen = actions.any(
-          (action) =>
-              action.status == DailyActionStatus.planned ||
-              action.status == DailyActionStatus.missed ||
-              action.status == DailyActionStatus.rescheduled,
-        );
-        if (actions.isNotEmpty && !hasOpen) {
+      // older builds stop counting as active. A habit with no end date never
+      // finishes that way: its window only ever runs out until the next
+      // refresh, which is not the habit ending.
+      if (goal.status == GoalStatus.active && goal.endDate != null) {
+        // Counts only: the goal's rows are not read here, so a habit with
+        // years of history costs the same as a new one.
+        final repository = _actionRepository;
+        final counts = repository is SqliteDailyActionRepository
+            ? await repository.actionCounts(goal.id)
+            : _countActions(await repository.getForGoal(goal.id));
+        if (counts.total > 0 && counts.open == 0) {
           final done = goal.copyWith(status: GoalStatus.completed);
           await _repository.saveGoal(done);
           updatedGoals[updatedGoals.indexOf(goal)] = done;
@@ -233,16 +244,21 @@ class GoalCubit extends Cubit<GoalState> {
     if (goal.type == GoalType.recurring) {
       final frequency = goal.frequency;
       final period = goal.period;
-      final endDate = goal.endDate;
-      if (frequency == null || period == null || endDate == null) {
+      if (frequency == null || period == null) {
         throw ArgumentError(
-          'Recurring goals require frequency, period, and end date',
+          'Recurring goals require frequency and period',
         );
       }
+      // A habit with no end date is planned in a rolling window that always
+      // reaches the horizon, so its sessions never run out.
+      final today = DateTime.now();
+      final startDate = goal.endDate == null
+          ? _horizon.rollingStart(goal, today)
+          : goal.startDate;
       return _planningService.planRecurring(
         goalId: goal.id,
-        startDate: goal.startDate,
-        endDate: endDate,
+        startDate: startDate,
+        endDate: _horizon.planningEnd(goal, today),
         frequency: frequency,
         period: period,
         durationMinutes: goal.durationMinutes,
@@ -292,6 +308,20 @@ class GoalCubit extends Cubit<GoalState> {
         dailyCap: goal.dailyCap,
         unit: unit,
       ),
+    );
+  }
+
+  ({int total, int open}) _countActions(List<DailyAction> actions) {
+    return (
+      total: actions.length,
+      open: actions
+          .where(
+            (action) =>
+                action.status == DailyActionStatus.planned ||
+                action.status == DailyActionStatus.missed ||
+                action.status == DailyActionStatus.rescheduled,
+          )
+          .length,
     );
   }
 

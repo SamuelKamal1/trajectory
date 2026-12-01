@@ -62,6 +62,20 @@ String quantityLabel(double value, String unit, {bool arabic = false}) {
     converted = arabic ? 'مللي ثانية' : 'ms';
   }
   final nouns = <String, List<String>>{
+    // Time units are stored as English words ('minutes' when a habit has a
+    // session duration). Without an entry here Arabic screens printed the
+    // English unit next to a Latin number, which also read in the wrong order
+    // in an RTL line.
+    'minute': ['minute', 'minutes', 'دقيقة', 'دقائق'],
+    'minutes': ['minute', 'minutes', 'دقيقة', 'دقائق'],
+    'min': ['minute', 'minutes', 'دقيقة', 'دقائق'],
+    'دقيقة': ['minute', 'minutes', 'دقيقة', 'دقائق'],
+    'دقائق': ['minute', 'minutes', 'دقيقة', 'دقائق'],
+    'hour': ['hour', 'hours', 'ساعة', 'ساعات'],
+    'hours': ['hour', 'hours', 'ساعة', 'ساعات'],
+    'hr': ['hour', 'hours', 'ساعة', 'ساعات'],
+    'ساعة': ['hour', 'hours', 'ساعة', 'ساعات'],
+    'ساعات': ['hour', 'hours', 'ساعة', 'ساعات'],
     'page': ['page', 'pages', 'صفحة', 'صفحات'],
     'pages': ['page', 'pages', 'صفحة', 'صفحات'],
     'صفحة': ['page', 'pages', 'صفحة', 'صفحات'],

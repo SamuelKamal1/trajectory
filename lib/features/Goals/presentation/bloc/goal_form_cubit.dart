@@ -105,6 +105,18 @@ class GoalFormCubit extends Cubit<GoalFormState> {
     );
   }
 
+  /// Switches a habit between running indefinitely and stopping on a date.
+  /// Ongoing clears the end date; a dated habit starts from a month ahead so
+  /// the date field never opens empty.
+  void setHabitOngoing(bool ongoing) {
+    if (ongoing) {
+      setEndDate(null);
+      return;
+    }
+    final base = state.startDate ?? _calendarDate(DateTime.now());
+    setEndDate(base.add(const Duration(days: 30)));
+  }
+
   Goal createGoal() {
     final start = state.startDate;
     if (start == null) {
@@ -188,10 +200,14 @@ class GoalFormCubit extends Cubit<GoalFormState> {
         ),
       );
     } else if (goal.type == GoalType.recurring) {
+      final today = DateTime.now();
+      const horizon = RecurringHorizon();
       service.planRecurring(
         goalId: goal.id,
-        startDate: goal.startDate,
-        endDate: goal.endDate!,
+        startDate: goal.endDate == null
+            ? horizon.rollingStart(goal, today)
+            : goal.startDate,
+        endDate: horizon.planningEnd(goal, today),
         frequency: goal.frequency!,
         period: goal.period!,
         durationMinutes: goal.durationMinutes,

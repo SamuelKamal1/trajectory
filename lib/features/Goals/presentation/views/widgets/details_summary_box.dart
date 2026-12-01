@@ -1,3 +1,4 @@
+import 'package:trajectory/core/utils/empty_value.dart';
 import 'package:trajectory/core/utils/quantity_display.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
@@ -25,6 +26,7 @@ class DetailsSummaryBox extends StatelessWidget {
     return SummaryBox(
       showSpacer: false,
       progress: goal.progress,
+      progressLabel: goal.showsAdherenceDash ? emptyValueDash : null,
       content: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
@@ -44,7 +46,9 @@ class DetailsSummaryBox extends StatelessWidget {
             // ("300 / 120"), silently reversing the meaning.
             if (goal.type == GoalType.recurring)
               Text(
-                '${(goal.progress * 100).round()}%',
+                goal.showsAdherenceDash
+                    ? emptyValueDash
+                    : '${(goal.progress * 100).round()}%',
                 style: Styles.textStyle26(context),
               )
             else
@@ -90,7 +94,9 @@ class DetailsSummaryBox extends StatelessWidget {
                 title: goal.type == GoalType.quantitative
                     ? context.l10n.progress
                     : context.l10n.adherenceToDate,
-                value: '${(goal.progress * 100).round()}%',
+                value: goal.showsAdherenceDash
+                    ? emptyValueDash
+                    : '${(goal.progress * 100).round()}%',
               ),
               const SizedBox(height: 8, width: 10),
               GoalSummaryCards(

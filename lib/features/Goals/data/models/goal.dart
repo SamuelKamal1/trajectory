@@ -17,6 +17,7 @@ class Goal {
     this.currentValue = 0,
     this.needsReview = false,
     this.adherenceRate,
+    this.adherenceDueSessions,
     this.unit,
     this.frequency,
     this.period,
@@ -80,9 +81,6 @@ class Goal {
         'Recurring goals require a positive frequency and a period',
       );
     }
-    if (type == GoalType.recurring && endDate == null) {
-      throw ArgumentError('Recurring goals require an end date');
-    }
     if (target != null && (!target.isFinite || target < 0)) {
       throw ArgumentError.value(
         target,
@@ -124,6 +122,11 @@ class Goal {
   final double currentValue;
   final bool needsReview;
   final double? adherenceRate;
+
+  /// Scheduled sessions before today that [adherenceRate] is measured
+  /// against. Null when the goal is not a habit or the count was never
+  /// computed; zero means the habit has no past session yet.
+  final int? adherenceDueSessions;
   final String? unit;
   final int? frequency;
   final GoalPeriod? period;
@@ -143,6 +146,11 @@ class Goal {
   bool get isCompleted {
     return !needsReview && status == GoalStatus.completed;
   }
+
+  /// True when a habit has no past session to be measured against yet, so
+  /// its adherence is shown as a dash instead of a misleading 100%.
+  bool get showsAdherenceDash =>
+      type == GoalType.recurring && adherenceDueSessions == 0;
 
   double get progress {
     if (type == GoalType.recurring && adherenceRate != null && !needsReview) {
@@ -168,6 +176,8 @@ class Goal {
     double? currentValue,
     bool? needsReview,
     double? adherenceRate,
+    int? adherenceDueSessions,
+    bool clearTargetValue = false,
     String? unit,
     int? frequency,
     GoalPeriod? period,
@@ -192,10 +202,11 @@ class Goal {
       startDate: startDate ?? this.startDate,
       deadline: deadline ?? this.deadline,
       endDate: endDate ?? this.endDate,
-      targetValue: targetValue ?? this.targetValue,
+      targetValue: clearTargetValue ? null : targetValue ?? this.targetValue,
       currentValue: currentValue ?? this.currentValue,
       needsReview: needsReview ?? this.needsReview,
       adherenceRate: adherenceRate ?? this.adherenceRate,
+      adherenceDueSessions: adherenceDueSessions ?? this.adherenceDueSessions,
       unit: unit ?? this.unit,
       frequency: frequency ?? this.frequency,
       period: period ?? this.period,

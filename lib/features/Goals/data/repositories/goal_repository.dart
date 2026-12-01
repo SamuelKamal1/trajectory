@@ -31,10 +31,11 @@ class SqliteGoalRepository implements GoalRepository {
         result.add(goal);
         continue;
       }
+      final adherenceStart = _adherenceStart(goal, today);
       final plan = GoalPlanningService().planRecurring(
         goalId: goal.id,
-        startDate: goal.startDate,
-        endDate: goal.endDate!,
+        startDate: adherenceStart,
+        endDate: _clampEnd(adherenceStart, _adherenceEnd(goal, today)),
         frequency: goal.frequency!,
         period: goal.period!,
         durationMinutes: goal.durationMinutes,
@@ -48,13 +49,48 @@ class SqliteGoalRepository implements GoalRepository {
         where: "goal_id = ? AND action_date < ? AND status = 'completed'",
         whereArgs: [goal.id, today.toIso8601String()],
       );
+      // A habit with nothing due yet has no rate to report: zero due
+      // sessions is reported as a dash by the screens instead of a
+      // misleading 100%.
       final value = due.isEmpty
-          ? 1.0
+          ? 0.0
           : (completed.length / due.length).clamp(0.0, 1.0).toDouble();
-      result.add(goal.copyWith(adherenceRate: value));
+      result.add(
+        goal.copyWith(
+          adherenceRate: value,
+          adherenceDueSessions: due.length,
+        ),
+      );
     }
     return result;
   }
+
+  /// First day the adherence rate measures. A habit with an end date keeps
+  /// its full history; an ongoing one is measured from its start date up to
+  /// today, clamped so an ancient start cannot exceed the planner's range.
+  DateTime _adherenceStart(Goal goal, DateTime today) {
+    final start = DateTime.utc(
+      goal.startDate.year,
+      goal.startDate.month,
+      goal.startDate.day,
+    );
+    if (goal.endDate != null) return start;
+    final earliest = today.subtract(const Duration(days: 3650));
+    return start.isBefore(earliest) ? earliest : start;
+  }
+
+  /// Last day the adherence rate measures: the end date, or today for a
+  /// habit that has not ended.
+  DateTime _adherenceEnd(Goal goal, DateTime today) {
+    final end = goal.endDate;
+    if (end != null) {
+      return DateTime.utc(end.year, end.month, end.day);
+    }
+    return today;
+  }
+
+  DateTime _clampEnd(DateTime start, DateTime end) =>
+      end.isBefore(start) ? start : end;
 
   @override
   Future<void> saveGoal(Goal goal) async {

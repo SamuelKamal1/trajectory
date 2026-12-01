@@ -200,7 +200,7 @@ abstract class AppLocalizations {
   /// No description provided for @behindScheduleFooter.
   ///
   /// In en, this message translates to:
-  /// **'They are already spread over the remaining days, so finishing today's plan keeps you on track.'**
+  /// **'They are already spread over the remaining days, so finishing today\'s plan keeps you on track.'**
   String get behindScheduleFooter;
 
   /// No description provided for @welcome.
@@ -556,6 +556,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No end date'**
   String get noEndDate;
+
+  /// No description provided for @ongoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Ongoing'**
+  String get ongoing;
 
   /// No description provided for @notSet.
   ///
@@ -952,6 +958,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{completed} completed • {percent}% average progress'**
   String completedSummary(int completed, int percent);
+
+  /// No description provided for @completedSummaryNoAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} completed • no average yet'**
+  String completedSummaryNoAverage(int completed);
 
   /// No description provided for @selectGoalToView.
   ///

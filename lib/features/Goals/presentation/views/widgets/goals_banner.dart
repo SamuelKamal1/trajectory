@@ -21,9 +21,15 @@ class GoalsBanner extends StatelessWidget {
         .length;
     final completedGoals = goals.where((goal) => goal.isCompleted).length;
     // Average only goals currently being worked on; a completed goal
-    // sitting at 100% must not lift the average.
+    // sitting at 100% must not lift the average. A habit with nothing due
+    // yet has no rate at all, so it neither lifts nor drags the average.
     final countedGoals = goals
-        .where((g) => !g.needsReview && g.status == GoalStatus.active)
+        .where(
+          (g) =>
+              !g.needsReview &&
+              g.status == GoalStatus.active &&
+              !g.showsAdherenceDash,
+        )
         .toList();
     final progress = countedGoals.isEmpty
         ? 0
@@ -63,6 +69,8 @@ class GoalsBanner extends StatelessWidget {
                       ? context.l10n.needsReview
                       : goals.isEmpty
                       ? context.l10n.createFirstGoal
+                      : countedGoals.isEmpty
+                      ? context.l10n.completedSummaryNoAverage(completedGoals)
                       : context.l10n.completedSummary(
                           completedGoals,
                           (progress * 100).round(),

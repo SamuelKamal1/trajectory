@@ -535,12 +535,15 @@ class SqliteDailyActionRepository implements DailyActionRepository {
   /// Recurring goals finish when their last planned action is done:
   /// once no planned, missed or rescheduled actions remain, the goal
   /// itself becomes completed, mirroring quantitative goals reaching
-  /// their target.
+  /// their target. A habit with no end date never finishes that way: its
+  /// rolling window only runs out until the next refresh, which is not the
+  /// habit ending.
   Future<void> _completeRecurringIfDone(
     DatabaseExecutor database,
     Map<String, Object?> goalRow,
   ) async {
     if (goalRow['type'] != GoalType.recurring.value) return;
+    if (goalRow['end_date'] == null) return;
     if (goalRow['status'] != GoalStatus.active.value) return;
     final remaining = await database.rawQuery(
       "SELECT COUNT(*) AS open_count FROM daily_actions "
@@ -582,6 +585,50 @@ class SqliteDailyActionRepository implements DailyActionRepository {
       },
       where: 'id = ?',
       whereArgs: [goalId],
+    );
+  }
+
+  /// Last day that already has a row for [goalId], or null when it has none.
+  /// One indexed lookup, so a refresh can tell whether a rolling window is
+  /// still long enough without reading the goal's history.
+  Future<DateTime?> lastPlannedDate(String goalId) async {
+    final rows = await (await _db).rawQuery(
+      'SELECT MAX(action_date) AS last_date FROM daily_actions '
+      'WHERE goal_id = ?',
+      [goalId],
+    );
+    final value = rows.first['last_date'] as String?;
+    return value == null ? null : DateTime.parse(value);
+  }
+
+  /// Only the skipped rows of [goalId]. The daily list keeps skips
+  /// reversible, and reading every row the goal ever had to find a handful
+  /// of them grows with the goal's age.
+  Future<List<DailyAction>> getSkippedForGoal(String goalId) async {
+    final rows = await (await _db).query(
+      'daily_actions',
+      where: 'goal_id = ? AND status = ?',
+      whereArgs: [goalId, DailyActionStatus.skipped.value],
+      orderBy: 'action_date ASC, id ASC',
+    );
+    return rows.map(DailyAction.fromMap).toList();
+  }
+
+  /// How many rows [goalId] has, and how many of them are still open
+  /// (planned, missed or moved). Counts carry no row payload, so they stay
+  /// cheap on a goal with years of history.
+  Future<({int total, int open})> actionCounts(String goalId) async {
+    final rows = await (await _db).rawQuery(
+      "SELECT COUNT(*) AS total_count, "
+      "SUM(CASE WHEN status IN ('planned','missed','rescheduled') "
+      "THEN 1 ELSE 0 END) AS open_count "
+      'FROM daily_actions WHERE goal_id = ?',
+      [goalId],
+    );
+    final row = rows.first;
+    return (
+      total: ((row['total_count'] as num?) ?? 0).toInt(),
+      open: ((row['open_count'] as num?) ?? 0).toInt(),
     );
   }
 

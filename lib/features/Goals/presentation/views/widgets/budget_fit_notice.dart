@@ -63,9 +63,11 @@ class BudgetFitNotice extends StatefulWidget {
       }
     }
     if (goal.type == GoalType.recurring) {
-      final end = goal.endDate;
       final frequency = goal.frequency;
-      if (end == null || frequency == null || goal.period == null) return null;
+      if (frequency == null || goal.period == null) return null;
+      // A habit with no end date still spends time today: estimate it over
+      // the rolling window instead of skipping it.
+      final end = goal.endDate ?? RecurringHorizon().planningEnd(goal, today);
       final perSession = goal.durationMinutes?.toDouble() ?? goal.minutesPerUnit;
       if (perSession == null) return null;
       // Weekly and monthly goals spread their sessions across specific days,

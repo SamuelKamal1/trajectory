@@ -482,12 +482,13 @@ class _GoalDetailsCard extends StatelessWidget {
                 value:
                     '${goal.durationMinutes} ${Localizations.localeOf(context).languageCode == 'ar' ? 'دقيقة' : 'minutes'}',
               ),
-            if (goal.endDate != null)
-              _DetailItem(
-                icon: Icons.event_outlined,
-                label: context.l10n.endDate,
-                value: _formatDate(context, goal.endDate!),
-              ),
+            _DetailItem(
+              icon: Icons.event_outlined,
+              label: context.l10n.endDate,
+              value: goal.endDate == null
+                  ? context.l10n.ongoing
+                  : _formatDate(context, goal.endDate!),
+            ),
           ];
 
     return Container(

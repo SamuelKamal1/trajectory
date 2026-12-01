@@ -136,7 +136,11 @@ void main() {
     final savedGoal = cubit.state.goals.single;
     expect(savedGoal.currentValue, 30);
     expect(savedGoal.targetValue, 90);
-    expect(savedGoal.progress, 1); // No previous scheduled days are due yet.
+    // Nothing is due before today, so there is no adherence rate to show:
+    // the screens print a dash instead of a misleading 100%.
+    expect(savedGoal.adherenceDueSessions, 0);
+    expect(savedGoal.showsAdherenceDash, isTrue);
+    expect(savedGoal.progress, 0);
     expect(
       savedGoal.currentValue / savedGoal.targetValue!,
       closeTo(1 / 3, 0.000001),
