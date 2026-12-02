@@ -1,3 +1,4 @@
+import 'package:trajectory/core/motion/app_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trajectory/constant.dart';
@@ -39,7 +40,8 @@ class _GoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    return AnimatedContainer(
+      duration: AppMotion.of(context, AppMotion.short),
       key: ValueKey('goal-card-${goal.id}'),
       decoration: BoxDecoration(
         color: goal.isCompleted

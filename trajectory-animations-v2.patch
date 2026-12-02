@@ -1,0 +1,727 @@
+trajectory-animations-v2.patch.txt  (REPLACES trajectory-animations-v1.patch.txt)
+Base: SamuelKamal1/trajectory main at b1661f2 (does not include v1)
+
+WHAT V2 FIXES: skipping the LAST row of Daily Actions made the row above it jump down and then glide back up. Cause: the leaving copy of the skipped row was put back at its old list position, but skipping also makes a "Skipped" section appear above Today, which shifts every index by one, so the copy landed one place too early (above the previous row) and pushed it down by a full card until it collapsed. v2 places the leaving copy right after its still-present neighbour row instead of by index.
+
+STEP 0, IF V1 IS ALREADY IN YOUR TREE (pick the one that matches):
+  - applied but not committed:  git apply -R trajectory-animations-v1.patch.txt
+  - committed, not pushed:      git reset --hard HEAD~1     (only if v1 is the last commit)
+  - committed and pushed:       git revert <v1-commit-sha>
+  Then check "git status" is clean before step 1.
+
+CHECK:    git apply --check trajectory-animations-v2.patch.txt
+APPLY:    git apply trajectory-animations-v2.patch.txt
+CRLF FALLBACK: git apply --ignore-whitespace trajectory-animations-v2.patch.txt
+REVERT:   git apply -R trajectory-animations-v2.patch.txt
+
+COMMIT MESSAGE:
+feat(ui): add subtle reduce-motion-aware animations
+
+- Daily Actions: a row that leaves the list (complete, skip, move) collapses and fades in 200 ms; a row that comes back (undo) grows and fades in
+- The leaving row stays attached to its neighbour, so a section appearing above (Skipped) does not move the row above it
+- Progress bars and circular rings ease to the new value in 350 ms; first build shows the real value
+- Goal card colour fades when it turns completed
+- All motion is skipped when the system reduce-motion setting is on
+- Presentation only: no cubit, repository, database or planner change
+- Add motion_test.dart
+
+CHANGES:
+- lib/core/motion/app_motion.dart (new): shared durations and the reduce-motion check
+- lib/core/motion/animated_progress.dart (new): eases a progress value, exact on first build
+- lib/core/motion/animated_children.dart (new): AnimatedChildren + AnimatedItemKey. Keyed rows fade/grow in when added later and collapse out when removed; a leaving copy ignores pointer and semantics and sits next to its neighbour row. Up to 3 rows animate at once; bigger changes and the first rows to arrive do not animate.
+- lib/features/DailyActions/.../daily_actions_body.dart: tiles get AnimatedItemKey; the existing ListView is built through AnimatedChildren (still lazy)
+- lib/features/Goals/.../active_goals_tile.dart and custom_circular_progress_indicator_widget.dart: progress through AnimatedProgress
+- lib/features/Goals/.../active_goals.dart: goal card Container -> AnimatedContainer
+- test/motion_test.dart (new, 11 tests incl. the placement regression)
+
+LIMITATIONS: debug, unit and widget tests only, no handset, no release/APK build, frame times not measured. No goldens, no pubspec.lock, no test/failures. The 2 backup_export Arabic golden tests already fail on untouched main.
+
+diff --git a/lib/core/motion/animated_children.dart b/lib/core/motion/animated_children.dart
+new file mode 100644
+index 0000000..6a5e9ce
+--- /dev/null
++++ b/lib/core/motion/animated_children.dart
+@@ -0,0 +1,198 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/motion/app_motion.dart';
++
++/// Marks a child of [AnimatedChildren] as one that may fade in and collapse
++/// out. Any other key (or none) is left exactly as it is.
++class AnimatedItemKey extends ValueKey<String> {
++  const AnimatedItemKey(super.value);
++}
++
++/// Builds a list from [children] (for example a ListView's children) where
++/// keyed children fade in when they are added later and collapse out when
++/// they are removed. Children without a key are never animated. It only draws: the children it is
++/// given are always the real, current list. A removed child leaves a
++/// non-interactive copy behind for one short animation, then disappears.
++///
++/// Every animated child must carry a unique [Key]. With reduced motion, or when many
++/// children change at once (a reload, a new day), nothing animates.
++class AnimatedChildren extends StatefulWidget {
++  const AnimatedChildren({
++    super.key,
++    required this.children,
++    required this.builder,
++  });
++
++  final List<Widget> children;
++
++  /// Builds the list from the children plus any leaving copies.
++  final Widget Function(BuildContext context, List<Widget> children) builder;
++
++  @override
++  State<AnimatedChildren> createState() => _AnimatedChildrenState();
++}
++
++class _Exit {
++  _Exit(this.key, this.child, this.index, {this.anchor, this.after = true});
++  final Key key;
++  final Widget child;
++
++  /// Position in the old list; only a last resort.
++  final int index;
++
++  /// The neighbouring animated row that is still in the list. The leaving
++  /// copy sits right after it ([after]) or right before it, so rows that
++  /// are added or removed elsewhere (for example a section appearing above)
++  /// cannot move the copy to the wrong place.
++  final Key? anchor;
++  final bool after;
++}
++
++class _AnimatedChildrenState extends State<AnimatedChildren> {
++  static const int _maxAnimated = 3;
++
++  final List<_Exit> _exits = [];
++  final Set<Key> _entering = {};
++
++  @override
++  void didUpdateWidget(AnimatedChildren old) {
++    super.didUpdateWidget(old);
++    if (AppMotion.reduced(context)) {
++      _exits.clear();
++      _entering.clear();
++      return;
++    }
++    final oldKeys = {for (final c in old.children) c.key};
++    final newKeys = {for (final c in widget.children) c.key};
++    Key? neighbour(int from, int step) {
++      for (var j = from + step; j >= 0 && j < old.children.length; j += step) {
++        final k = old.children[j].key;
++        if (k is AnimatedItemKey && newKeys.contains(k)) return k;
++      }
++      return null;
++    }
++
++    final removed = [
++      for (var i = 0; i < old.children.length; i++)
++        if (old.children[i].key is AnimatedItemKey &&
++            !newKeys.contains(old.children[i].key))
++          if (neighbour(i, -1) case final Key before)
++            _Exit(old.children[i].key!, old.children[i], i, anchor: before)
++          else
++            _Exit(
++              old.children[i].key!,
++              old.children[i],
++              i,
++              anchor: neighbour(i, 1),
++              after: false,
++            ),
++    ];
++    final added = [
++      for (final c in widget.children)
++        if (c.key is AnimatedItemKey && !oldKeys.contains(c.key)) c.key!,
++    ];
++    if (removed.length <= _maxAnimated) _exits.addAll(removed);
++    if (added.length <= _maxAnimated &&
++        old.children.any((c) => c.key is AnimatedItemKey)) {
++      _entering.addAll(added);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final items = <Widget>[
++      for (final c in widget.children)
++        _entering.contains(c.key) ? _FadeIn(key: c.key, child: c) : c,
++    ];
++    for (final e in _exits.reversed) {
++      var at = e.index > items.length ? items.length : e.index;
++      if (e.anchor != null) {
++        final i = items.indexWhere((w) => w.key == e.anchor);
++        if (i >= 0) at = e.after ? i + 1 : i;
++      }
++      items.insert(
++        at,
++        _Collapse(
++          key: ValueKey('exit-${e.key}'),
++          onDone: () {
++            if (mounted) setState(() => _exits.remove(e));
++          },
++          child: e.child,
++        ),
++      );
++    }
++    return widget.builder(context, items);
++  }
++}
++
++class _FadeIn extends StatelessWidget {
++  const _FadeIn({super.key, required this.child});
++  final Widget child;
++
++  @override
++  Widget build(BuildContext context) {
++    return TweenAnimationBuilder<double>(
++      tween: Tween<double>(begin: 0, end: 1),
++      duration: AppMotion.short,
++      curve: Curves.easeOut,
++      builder: (context, t, child) => ClipRect(
++        child: Align(
++          alignment: Alignment.topCenter,
++          heightFactor: t,
++          child: Opacity(opacity: t, child: child),
++        ),
++      ),
++      child: child,
++    );
++  }
++}
++
++class _Collapse extends StatefulWidget {
++  const _Collapse({super.key, required this.child, required this.onDone});
++  final Widget child;
++  final VoidCallback onDone;
++
++  @override
++  State<_Collapse> createState() => _CollapseState();
++}
++
++class _CollapseState extends State<_Collapse>
++    with SingleTickerProviderStateMixin {
++  late final AnimationController _controller = AnimationController(
++    vsync: this,
++    duration: AppMotion.short,
++    value: 1,
++  );
++
++  @override
++  void initState() {
++    super.initState();
++    _controller.reverse().whenComplete(() {
++      if (mounted) widget.onDone();
++    });
++  }
++
++  @override
++  void dispose() {
++    _controller.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final curved = CurvedAnimation(
++      parent: _controller,
++      curve: Curves.easeInCubic,
++    );
++    return ExcludeSemantics(
++      child: IgnorePointer(
++        child: ClipRect(
++          child: SizeTransition(
++            sizeFactor: curved,
++            alignment: Alignment.topCenter,
++            child: FadeTransition(opacity: curved, child: widget.child),
++          ),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/core/motion/animated_progress.dart b/lib/core/motion/animated_progress.dart
+new file mode 100644
+index 0000000..c231e60
+--- /dev/null
++++ b/lib/core/motion/animated_progress.dart
+@@ -0,0 +1,26 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/motion/app_motion.dart';
++
++/// Eases a progress value to its new number when it changes. The first
++/// frame already shows the real value, so nothing animates on load and the
++/// number is never wrong for longer than one short ease.
++class AnimatedProgress extends StatelessWidget {
++  const AnimatedProgress({
++    super.key,
++    required this.value,
++    required this.builder,
++  });
++
++  final double value;
++  final Widget Function(BuildContext context, double value) builder;
++
++  @override
++  Widget build(BuildContext context) {
++    return TweenAnimationBuilder<double>(
++      tween: Tween<double>(end: value),
++      duration: AppMotion.of(context, AppMotion.medium),
++      curve: Curves.easeOutCubic,
++      builder: (context, v, _) => builder(context, v),
++    );
++  }
++}
+diff --git a/lib/core/motion/app_motion.dart b/lib/core/motion/app_motion.dart
+new file mode 100644
+index 0000000..e7e7c8e
+--- /dev/null
++++ b/lib/core/motion/app_motion.dart
+@@ -0,0 +1,17 @@
++import 'package:material_ui/material_ui.dart';
++
++/// Shared timing for the app's small motion cues. Every cue is purely
++/// visual: it never delays a state change, a tap or a calculation, and it
++/// is skipped when the system asks for reduced motion.
++abstract class AppMotion {
++  static const Duration short = Duration(milliseconds: 200);
++  static const Duration medium = Duration(milliseconds: 350);
++
++  /// True when the system "remove animations" / reduce-motion setting is on.
++  static bool reduced(BuildContext context) =>
++      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
++
++  /// [d], or zero when motion is reduced.
++  static Duration of(BuildContext context, Duration d) =>
++      reduced(context) ? Duration.zero : d;
++}
+diff --git a/lib/core/widgets/custom_circular_progress_indicator_widget.dart b/lib/core/widgets/custom_circular_progress_indicator_widget.dart
+index 71d7dc3..5ebb1f8 100644
+--- a/lib/core/widgets/custom_circular_progress_indicator_widget.dart
++++ b/lib/core/widgets/custom_circular_progress_indicator_widget.dart
+@@ -1,3 +1,4 @@
++import 'package:trajectory/core/motion/animated_progress.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/constant.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+@@ -22,12 +23,15 @@ class CustomCircularProgressIndicator extends StatelessWidget {
+         SizedBox(
+           width: 80,
+           height: 80,
+-          child: CircularProgressIndicator(
+-            strokeCap: StrokeCap.round,
+-            strokeWidth: 5,
++          child: AnimatedProgress(
+             value: progress.clamp(0, 1).toDouble(),
+-            backgroundColor: Colors.grey[300],
+-            color: primaryColor,
++            builder: (context, value) => CircularProgressIndicator(
++              strokeCap: StrokeCap.round,
++              strokeWidth: 5,
++              value: value,
++              backgroundColor: Colors.grey[300],
++              color: primaryColor,
++            ),
+           ),
+         ),
+         Text(
+diff --git a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+index ea18cee..ae3e0ab 100644
+--- a/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
++++ b/lib/features/DailyActions/presentation/views/widgets/daily_actions_body.dart
+@@ -1,5 +1,6 @@
+ import 'package:trajectory/core/widgets/planning_style.dart';
+ import 'skip_action_flow.dart';
++import 'package:trajectory/core/motion/animated_children.dart';
+ import 'package:trajectory/core/widgets/planning_notice.dart';
+ import 'workload_panel.dart';
+ import 'package:trajectory/core/utils/quantity_display.dart';
+@@ -75,8 +76,11 @@ class DailyActionsBody extends StatelessWidget {
+                 Expanded(
+                   child: RefreshIndicator(
+                     onRefresh: context.read<DailyActionCubit>().loadToday,
+-                    child: ListView(
+-                      physics: const AlwaysScrollableScrollPhysics(),
++                    child: AnimatedChildren(
++                      builder: (context, items) => ListView(
++                        physics: const AlwaysScrollableScrollPhysics(),
++                        children: items,
++                      ),
+                       children: [
+                         const GoalShortfallList(),
+                         if (state.unfixableGoalIds.isNotEmpty)
+@@ -114,13 +118,13 @@ class DailyActionsBody extends StatelessWidget {
+                               count: overdue.length,
+                               color: Colors.orange.shade800,
+                             ),
+-                            ...overdue.map(
+-                              (action) => _DailyActionTile(
++                            for (final action in overdue)
++                              _DailyActionTile(
++                                key: AnimatedItemKey('action-${action.id}'),
+                                 action: action,
+                                 goal: _goalForAction(goals, action),
+                                 isOverdue: true,
+                               ),
+-                            ),
+                             const SizedBox(height: 8),
+                           ],
+                           if (state.hasOlderOverdue)
+@@ -190,8 +194,9 @@ class DailyActionsBody extends StatelessWidget {
+                               child: Text(context.l10n.noActionsToday),
+                             )
+                           else
+-                            ...todayActions.map(
+-                              (action) => _DailyActionTile(
++                            for (final action in todayActions)
++                              _DailyActionTile(
++                                key: AnimatedItemKey('action-${action.id}'),
+                                 action: action,
+                                 goal: _goalForAction(goals, action),
+                                 position:
+@@ -204,7 +209,6 @@ class DailyActionsBody extends StatelessWidget {
+                                     .where((a) => a.goalId == action.goalId)
+                                     .length,
+                               ),
+-                            ),
+                         ],
+                       ],
+                     ),
+@@ -317,6 +321,7 @@ class _SectionHeading extends StatelessWidget {
+ 
+ class _DailyActionTile extends StatelessWidget {
+   const _DailyActionTile({
++    super.key,
+     required this.action,
+     required this.goal,
+     this.position,
+diff --git a/lib/features/Goals/presentation/views/widgets/active_goals.dart b/lib/features/Goals/presentation/views/widgets/active_goals.dart
+index 9aa6330..c7bcfc2 100644
+--- a/lib/features/Goals/presentation/views/widgets/active_goals.dart
++++ b/lib/features/Goals/presentation/views/widgets/active_goals.dart
+@@ -1,3 +1,4 @@
++import 'package:trajectory/core/motion/app_motion.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:go_router/go_router.dart';
+ import 'package:trajectory/constant.dart';
+@@ -39,7 +40,8 @@ class _GoalCard extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) {
+     final scheme = Theme.of(context).colorScheme;
+-    return Container(
++    return AnimatedContainer(
++      duration: AppMotion.of(context, AppMotion.short),
+       key: ValueKey('goal-card-${goal.id}'),
+       decoration: BoxDecoration(
+         color: goal.isCompleted
+diff --git a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+index 93a58a7..f90c870 100644
+--- a/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
++++ b/lib/features/Goals/presentation/views/widgets/active_goals_tile.dart
+@@ -1,3 +1,4 @@
++import 'package:trajectory/core/motion/animated_progress.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/constant.dart';
+@@ -65,13 +66,16 @@ class ActiveGoalsTile extends StatelessWidget {
+                   style: Styles.textStyle12(context),
+                 ),
+               const SizedBox(height: 5),
+-              LinearProgressIndicator(
+-                borderRadius: BorderRadius.circular(10),
++              AnimatedProgress(
+                 value: progress,
+-                color: progressColor,
+-                backgroundColor: Theme.of(
+-                  context,
+-                ).colorScheme.surfaceContainerHighest,
++                builder: (context, value) => LinearProgressIndicator(
++                  borderRadius: BorderRadius.circular(10),
++                  value: value,
++                  color: progressColor,
++                  backgroundColor: Theme.of(
++                    context,
++                  ).colorScheme.surfaceContainerHighest,
++                ),
+               ),
+               const SizedBox(height: 5),
+               Row(
+diff --git a/test/motion_test.dart b/test/motion_test.dart
+new file mode 100644
+index 0000000..7d694f7
+--- /dev/null
++++ b/test/motion_test.dart
+@@ -0,0 +1,273 @@
++import 'dart:io';
++
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:trajectory/core/motion/animated_children.dart';
++import 'package:trajectory/core/motion/animated_progress.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/DailyActions/presentation/views/widgets/daily_actions_body.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/domain/domain.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++
++Widget host(Widget child, {bool reduce = false}) => MaterialApp(
++  home: Builder(
++    builder: (context) => MediaQuery(
++      data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
++      child: Scaffold(body: child),
++    ),
++  ),
++);
++
++Widget list(List<String> ids) => AnimatedChildren(
++  builder: (context, items) => ListView(children: items),
++  children: [
++    for (final id in ids)
++      SizedBox(key: AnimatedItemKey(id), height: 50, child: Text(id)),
++  ],
++);
++
++void main() {
++  group('AnimatedChildren', () {
++    testWidgets('a removed row collapses for a moment, then is gone', (
++      tester,
++    ) async {
++      await tester.pumpWidget(host(list(['a', 'b', 'c'])));
++      await tester.pumpWidget(host(list(['a', 'c'])));
++      await tester.pump(const Duration(milliseconds: 60));
++      expect(find.text('b'), findsOneWidget);
++      await tester.pumpAndSettle();
++      expect(find.text('b'), findsNothing);
++      expect(find.text('a'), findsOneWidget);
++      expect(find.text('c'), findsOneWidget);
++    });
++
++    testWidgets('a leaving row cannot be tapped', (tester) async {
++      var taps = 0;
++      Widget row(List<String> ids) => AnimatedChildren(
++        builder: (context, items) => ListView(children: items),
++        children: [
++          for (final id in ids)
++            GestureDetector(
++              key: AnimatedItemKey(id),
++              onTap: () => taps++,
++              child: SizedBox(height: 50, child: Text(id)),
++            ),
++        ],
++      );
++      await tester.pumpWidget(host(row(['a', 'b'])));
++      await tester.pumpWidget(host(row(['a'])));
++      await tester.pump(const Duration(milliseconds: 20));
++      await tester.tap(find.text('b'), warnIfMissed: false);
++      expect(taps, 0);
++      await tester.pumpAndSettle();
++    });
++
++    testWidgets('a row added later fades in; first build does not animate', (
++      tester,
++    ) async {
++      await tester.pumpWidget(host(list(['a'])));
++      expect(find.byType(Opacity), findsNothing);
++      await tester.pumpWidget(host(list(['a', 'b'])));
++      await tester.pump(const Duration(milliseconds: 50));
++      expect(find.text('b'), findsOneWidget);
++      await tester.pumpAndSettle();
++      expect(find.text('b'), findsOneWidget);
++    });
++
++    testWidgets(
++      'a leaving row stays under its neighbour when a row appears above',
++      (tester) async {
++        Widget l(bool extra, List<String> ids) => AnimatedChildren(
++          builder: (context, items) => ListView(children: items),
++          children: [
++            const SizedBox(height: 20, child: Text('header')),
++            if (extra) const SizedBox(height: 40, child: Text('section')),
++            for (final id in ids)
++              SizedBox(key: AnimatedItemKey(id), height: 50, child: Text(id)),
++          ],
++        );
++        await tester.pumpWidget(host(l(false, ['a', 'b', 'c'])));
++        final before = tester.getTopLeft(find.text('b')).dy;
++        // The last row leaves and a section appears above it at once.
++        await tester.pumpWidget(host(l(true, ['a', 'b'])));
++        final shifted = before + 40;
++        for (var i = 0; i < 8; i++) {
++          await tester.pump(const Duration(milliseconds: 25));
++          // The row above the leaving one never moves except for the
++          // section's own 40 px.
++          expect(tester.getTopLeft(find.text('b')).dy, shifted);
++        }
++        await tester.pumpAndSettle();
++        expect(tester.getTopLeft(find.text('b')).dy, shifted);
++      },
++    );
++
++    testWidgets('the first rows to arrive are not animated', (tester) async {
++      await tester.pumpWidget(host(list([])));
++      await tester.pumpWidget(host(list(['a', 'b'])));
++      expect(find.text('a'), findsOneWidget);
++      expect(find.text('b'), findsOneWidget);
++    });
++
++    testWidgets('reduced motion removes rows at once', (tester) async {
++      await tester.pumpWidget(host(list(['a', 'b']), reduce: true));
++      await tester.pumpWidget(host(list(['a']), reduce: true));
++      expect(find.text('b'), findsNothing);
++    });
++
++    testWidgets('a big change (reload) is not animated', (tester) async {
++      await tester.pumpWidget(host(list(['a', 'b', 'c', 'd', 'e'])));
++      await tester.pumpWidget(host(list(['z'])));
++      expect(find.text('a'), findsNothing);
++      await tester.pump(const Duration(milliseconds: 16));
++      expect(find.text('z'), findsOneWidget);
++    });
++
++    testWidgets('unkeyed children are never animated', (tester) async {
++      Widget l(bool show) => AnimatedChildren(
++        builder: (context, items) => ListView(children: items),
++        children: [if (show) const Text('plain'), const Text('x')],
++      );
++      await tester.pumpWidget(host(l(true)));
++      await tester.pumpWidget(host(l(false)));
++      expect(find.text('plain'), findsNothing);
++    });
++  });
++
++  group('AnimatedProgress', () {
++    Widget bar(double v, {bool reduce = false}) => host(
++      AnimatedProgress(
++        value: v,
++        builder: (context, value) => Text('v=${value.toStringAsFixed(3)}'),
++      ),
++      reduce: reduce,
++    );
++
++    testWidgets('shows the real value on first build and settles exactly', (
++      tester,
++    ) async {
++      await tester.pumpWidget(bar(0.4));
++      expect(find.text('v=0.400'), findsOneWidget);
++      await tester.pumpWidget(bar(0.9));
++      await tester.pump(const Duration(milliseconds: 100));
++      expect(find.text('v=0.900'), findsNothing);
++      await tester.pumpAndSettle();
++      expect(find.text('v=0.900'), findsOneWidget);
++    });
++
++    testWidgets('reduced motion jumps straight to the value', (tester) async {
++      await tester.pumpWidget(bar(0.4, reduce: true));
++      await tester.pumpWidget(bar(0.9, reduce: true));
++      await tester.pump();
++      expect(find.text('v=0.900'), findsOneWidget);
++    });
++  });
++
++  group('Daily actions list', () {
++    late GoalDatabase db;
++    late File file;
++    late GoalCubit goals;
++    late DailyActionCubit actions;
++
++    setUp(() async {
++      file = File(
++        '${Directory.systemTemp.path}${Platform.pathSeparator}'
++        'trajectory-motion-${DateTime.now().microsecondsSinceEpoch}.db',
++      );
++      db = GoalDatabase(databasePath: file.path);
++      final gr = SqliteGoalRepository(database: db);
++      final ar = SqliteDailyActionRepository(database: db);
++      goals = GoalCubit(repository: gr, actionRepository: ar);
++      actions = DailyActionCubit(goalRepository: gr, actionRepository: ar);
++      final n = DateTime.now();
++      final today = DateTime.utc(n.year, n.month, n.day);
++      for (final t in ['One', 'Two', 'Three']) {
++        await goals.addGoal(
++          Goal(
++            id: t,
++            title: t,
++            type: GoalType.recurring,
++            startDate: today,
++            endDate: today.add(const Duration(days: 5)),
++            frequency: 1,
++            period: GoalPeriod.daily,
++          ),
++        );
++      }
++      await goals.loadGoals();
++      await actions.loadToday();
++    });
++
++    tearDown(() async {
++      await goals.close();
++      await actions.close();
++      await db.close();
++      if (file.existsSync()) await file.delete();
++    });
++
++    Future<void> pumpBody(WidgetTester tester, {bool reduce = false}) async {
++      tester.view.physicalSize = const Size(400, 900);
++      tester.view.devicePixelRatio = 1;
++      addTearDown(tester.view.reset);
++      await tester.pumpWidget(
++        MaterialApp(
++          home: MediaQuery(
++            data: const MediaQueryData().copyWith(
++              size: const Size(400, 900),
++              disableAnimations: reduce,
++            ),
++            child: MultiBlocProvider(
++              providers: [
++                BlocProvider.value(value: goals),
++                BlocProvider.value(value: actions),
++              ],
++              child: const Scaffold(body: DailyActionsBody()),
++            ),
++          ),
++        ),
++      );
++      await tester.pump();
++    }
++
++    Future<List<String>> rows() async => [
++      for (final a in await SqliteDailyActionRepository(
++        database: db,
++      ).getForGoal('One'))
++        '${a.id}|${a.status.value}|${a.plannedValue}',
++    ];
++
++    testWidgets('completing keeps the same data with or without motion', (
++      tester,
++    ) async {
++      await pumpBody(tester);
++      final id = actions.state.actions.firstWhere((a) => a.goalId == 'One').id;
++      await tester.runAsync(() => actions.completeAction(id));
++      await tester.pump(const Duration(milliseconds: 50));
++      // The state is already final while the row is still leaving.
++      expect(
++        actions.state.actions.firstWhere((a) => a.id == id).status,
++        DailyActionStatus.completed,
++      );
++      expect(find.text('One'), findsOneWidget);
++      await tester.pumpAndSettle();
++      expect(find.text('One'), findsNothing);
++      expect(find.text('Two'), findsOneWidget);
++      expect(find.text('Three'), findsOneWidget);
++      final animated = await tester.runAsync(rows);
++
++      // Same steps with motion reduced: identical stored rows.
++      await tester.runAsync(() => actions.undoAction(id));
++      await tester.pumpAndSettle();
++      await pumpBody(tester, reduce: true);
++      await tester.runAsync(() => actions.completeAction(id));
++      await tester.pump();
++      expect(find.text('One'), findsNothing);
++      expect(await tester.runAsync(rows), animated);
++    });
++  });
++}

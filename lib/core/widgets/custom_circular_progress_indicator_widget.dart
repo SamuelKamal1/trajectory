@@ -1,3 +1,4 @@
+import 'package:trajectory/core/motion/animated_progress.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/styles.dart';
@@ -22,12 +23,15 @@ class CustomCircularProgressIndicator extends StatelessWidget {
         SizedBox(
           width: 80,
           height: 80,
-          child: CircularProgressIndicator(
-            strokeCap: StrokeCap.round,
-            strokeWidth: 5,
+          child: AnimatedProgress(
             value: progress.clamp(0, 1).toDouble(),
-            backgroundColor: Colors.grey[300],
-            color: primaryColor,
+            builder: (context, value) => CircularProgressIndicator(
+              strokeCap: StrokeCap.round,
+              strokeWidth: 5,
+              value: value,
+              backgroundColor: Colors.grey[300],
+              color: primaryColor,
+            ),
           ),
         ),
         Text(

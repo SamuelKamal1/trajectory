@@ -1,5 +1,6 @@
 import 'package:trajectory/core/widgets/planning_style.dart';
 import 'skip_action_flow.dart';
+import 'package:trajectory/core/motion/animated_children.dart';
 import 'package:trajectory/core/widgets/planning_notice.dart';
 import 'workload_panel.dart';
 import 'package:trajectory/core/utils/quantity_display.dart';
@@ -75,8 +76,11 @@ class DailyActionsBody extends StatelessWidget {
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: context.read<DailyActionCubit>().loadToday,
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+                    child: AnimatedChildren(
+                      builder: (context, items) => ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: items,
+                      ),
                       children: [
                         const GoalShortfallList(),
                         if (state.unfixableGoalIds.isNotEmpty)
@@ -114,13 +118,13 @@ class DailyActionsBody extends StatelessWidget {
                               count: overdue.length,
                               color: Colors.orange.shade800,
                             ),
-                            ...overdue.map(
-                              (action) => _DailyActionTile(
+                            for (final action in overdue)
+                              _DailyActionTile(
+                                key: AnimatedItemKey('action-${action.id}'),
                                 action: action,
                                 goal: _goalForAction(goals, action),
                                 isOverdue: true,
                               ),
-                            ),
                             const SizedBox(height: 8),
                           ],
                           if (state.hasOlderOverdue)
@@ -190,8 +194,9 @@ class DailyActionsBody extends StatelessWidget {
                               child: Text(context.l10n.noActionsToday),
                             )
                           else
-                            ...todayActions.map(
-                              (action) => _DailyActionTile(
+                            for (final action in todayActions)
+                              _DailyActionTile(
+                                key: AnimatedItemKey('action-${action.id}'),
                                 action: action,
                                 goal: _goalForAction(goals, action),
                                 position:
@@ -204,7 +209,6 @@ class DailyActionsBody extends StatelessWidget {
                                     .where((a) => a.goalId == action.goalId)
                                     .length,
                               ),
-                            ),
                         ],
                       ],
                     ),
@@ -317,6 +321,7 @@ class _SectionHeading extends StatelessWidget {
 
 class _DailyActionTile extends StatelessWidget {
   const _DailyActionTile({
+    super.key,
     required this.action,
     required this.goal,
     this.position,

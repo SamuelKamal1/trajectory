@@ -1,3 +1,4 @@
+import 'package:trajectory/core/motion/animated_progress.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/constant.dart';
@@ -65,13 +66,16 @@ class ActiveGoalsTile extends StatelessWidget {
                   style: Styles.textStyle12(context),
                 ),
               const SizedBox(height: 5),
-              LinearProgressIndicator(
-                borderRadius: BorderRadius.circular(10),
+              AnimatedProgress(
                 value: progress,
-                color: progressColor,
-                backgroundColor: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest,
+                builder: (context, value) => LinearProgressIndicator(
+                  borderRadius: BorderRadius.circular(10),
+                  value: value,
+                  color: progressColor,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                ),
               ),
               const SizedBox(height: 5),
               Row(
