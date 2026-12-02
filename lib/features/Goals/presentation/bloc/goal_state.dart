@@ -49,6 +49,12 @@ class GoalState {
         .toList();
   }
 
+  /// Goals that feed the progress average shown on Home and in the Goals
+  /// banner: [summaryCountedGoals] minus habits with nothing due yet. Such a
+  /// habit has no rate (its tile shows a dash), so it neither lifts nor
+  /// drags the average.
+  List<Goal> get averagedGoals => goalsForAverage(goals);
+
   /// Finished goals, shown in their own bucket on home and under the
   /// "Completed" chip on the goals screen.
   List<Goal> get completedGoals {
@@ -166,3 +172,14 @@ class GoalState {
     return DateTime.utc(value.year, value.month, value.day);
   }
 }
+
+/// The single rule behind every "average progress" number: active goals
+/// that do not need review, without habits that have nothing due yet.
+List<Goal> goalsForAverage(List<Goal> goals) => goals
+    .where(
+      (g) =>
+          !g.needsReview &&
+          g.status == GoalStatus.active &&
+          !g.showsAdherenceDash,
+    )
+    .toList();

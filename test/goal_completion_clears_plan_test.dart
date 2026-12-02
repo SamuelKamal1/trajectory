@@ -41,7 +41,7 @@ void main() {
       actionRepository: actionRepository,
       goalRepository: goalRepository,
     );
-    final now = DateTime.now().toUtc();
+    final now = DateTime.now();
     today = DateTime.utc(now.year, now.month, now.day);
     await goalCubit.addGoal(
       Goal(

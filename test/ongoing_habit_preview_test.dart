@@ -72,7 +72,7 @@ void main() {
     goalRepository = SqliteGoalRepository(database: database);
     actionRepository = SqliteDailyActionRepository(database: database);
 
-    final now = DateTime.now().toUtc();
+    final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
     final cubit = GoalCubit(
       repository: goalRepository,

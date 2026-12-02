@@ -4,6 +4,7 @@ import 'package:trajectory/constant.dart';
 import 'package:trajectory/core/utils/image_cache.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
+import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
 
 class GoalsBanner extends StatelessWidget {
   const GoalsBanner({super.key, required this.goals});
@@ -23,14 +24,7 @@ class GoalsBanner extends StatelessWidget {
     // Average only goals currently being worked on; a completed goal
     // sitting at 100% must not lift the average. A habit with nothing due
     // yet has no rate at all, so it neither lifts nor drags the average.
-    final countedGoals = goals
-        .where(
-          (g) =>
-              !g.needsReview &&
-              g.status == GoalStatus.active &&
-              !g.showsAdherenceDash,
-        )
-        .toList();
+    final countedGoals = goalsForAverage(goals);
     final progress = countedGoals.isEmpty
         ? 0
         : countedGoals.fold<double>(

@@ -1,0 +1,326 @@
+trajectory-average-and-promo-fix-v2.patch.txt
+Base: SamuelKamal1/trajectory main at 2d2d92d ("feat(ui): add subtle reduce-motion-aware animations")
+
+(v2 REPLACES trajectory-average-and-promo-fix-v1.patch.txt; if v1 was applied first, revert it with git apply -R trajectory-average-and-promo-fix-v1.patch.txt before applying v2)
+
+CHECK:    git apply --check trajectory-average-and-promo-fix-v2.patch.txt
+APPLY:    git apply trajectory-average-and-promo-fix-v2.patch.txt
+CRLF FALLBACK: git apply --ignore-whitespace trajectory-average-and-promo-fix-v2.patch.txt
+REVERT:   git apply -R trajectory-average-and-promo-fix-v2.patch.txt
+
+COMMIT MESSAGE:
+fix(summary): one average rule for Home and Goals, and a date fix for the promo test
+
+- Home and the Goals banner now use the same list of goals for the average: active, not needing review, and without habits that have nothing due yet (their tile shows a dash, so they have no rate)
+- Home no longer counts such a habit as 0%; with only such habits the ring shows a dash, like the banner's "no average"
+- promo_screenshots_test and four more tests used the UTC date while the app uses the local date, so they could fail between 00:00 and 02:00 in Egypt; use the local date
+- Add average_consistency_test.dart
+
+CHANGES:
+- lib/features/Goals/presentation/bloc/goal_state.dart: goalsForAverage() and GoalState.averagedGoals (the one rule)
+- lib/features/Goals/presentation/views/widgets/goals_banner.dart: uses goalsForAverage (same result as before)
+- lib/features/Home/presentation/views/widgets/home_body.dart: average from averagedGoals; dash label when only no-due habits
+- test/promo_screenshots_test.dart, screenshot_test.dart, ongoing_habit_preview_test.dart, goal_completion_clears_plan_test.dart, usersim_3day_test.dart: DateTime.now().toUtc() -> DateTime.now() (test setup only)
+- test/average_consistency_test.dart (new, 2 tests)
+
+VISIBLE CHANGE: Home overall ring with one habit that has nothing due plus one goal at 50%: 25% before, 50% after (the banner already said 50%). Only no-due habits: ring 0% before, dash after. Nothing else changes; status buckets (On Track etc.) are untouched.
+
+LIMITATIONS: debug, unit and widget tests only, no handset, no release build. No goldens, no pubspec.lock, no test/failures.
+
+diff --git a/lib/features/Goals/presentation/bloc/goal_state.dart b/lib/features/Goals/presentation/bloc/goal_state.dart
+index 3174060..b91ef56 100644
+--- a/lib/features/Goals/presentation/bloc/goal_state.dart
++++ b/lib/features/Goals/presentation/bloc/goal_state.dart
+@@ -49,6 +49,12 @@ class GoalState {
+         .toList();
+   }
+ 
++  /// Goals that feed the progress average shown on Home and in the Goals
++  /// banner: [summaryCountedGoals] minus habits with nothing due yet. Such a
++  /// habit has no rate (its tile shows a dash), so it neither lifts nor
++  /// drags the average.
++  List<Goal> get averagedGoals => goalsForAverage(goals);
++
+   /// Finished goals, shown in their own bucket on home and under the
+   /// "Completed" chip on the goals screen.
+   List<Goal> get completedGoals {
+@@ -166,3 +172,14 @@ class GoalState {
+     return DateTime.utc(value.year, value.month, value.day);
+   }
+ }
++
++/// The single rule behind every "average progress" number: active goals
++/// that do not need review, without habits that have nothing due yet.
++List<Goal> goalsForAverage(List<Goal> goals) => goals
++    .where(
++      (g) =>
++          !g.needsReview &&
++          g.status == GoalStatus.active &&
++          !g.showsAdherenceDash,
++    )
++    .toList();
+diff --git a/lib/features/Goals/presentation/views/widgets/goals_banner.dart b/lib/features/Goals/presentation/views/widgets/goals_banner.dart
+index 12c0260..8e021c9 100644
+--- a/lib/features/Goals/presentation/views/widgets/goals_banner.dart
++++ b/lib/features/Goals/presentation/views/widgets/goals_banner.dart
+@@ -4,6 +4,7 @@ import 'package:trajectory/constant.dart';
+ import 'package:trajectory/core/utils/image_cache.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_state.dart';
+ 
+ class GoalsBanner extends StatelessWidget {
+   const GoalsBanner({super.key, required this.goals});
+@@ -23,14 +24,7 @@ class GoalsBanner extends StatelessWidget {
+     // Average only goals currently being worked on; a completed goal
+     // sitting at 100% must not lift the average. A habit with nothing due
+     // yet has no rate at all, so it neither lifts nor drags the average.
+-    final countedGoals = goals
+-        .where(
+-          (g) =>
+-              !g.needsReview &&
+-              g.status == GoalStatus.active &&
+-              !g.showsAdherenceDash,
+-        )
+-        .toList();
++    final countedGoals = goalsForAverage(goals);
+     final progress = countedGoals.isEmpty
+         ? 0
+         : countedGoals.fold<double>(
+diff --git a/lib/features/Home/presentation/views/widgets/home_body.dart b/lib/features/Home/presentation/views/widgets/home_body.dart
+index 8bc7039..6abbb46 100644
+--- a/lib/features/Home/presentation/views/widgets/home_body.dart
++++ b/lib/features/Home/presentation/views/widgets/home_body.dart
+@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+ import 'package:trajectory/constant.dart';
++import 'package:trajectory/core/utils/empty_value.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/Goals/data/models/models.dart';
+ import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
+@@ -34,7 +35,10 @@ class HomeBody extends StatelessWidget {
+           GoalScheduleStatus.offTrack,
+         );
+         final completedCount = state.completedGoals.length;
+-        final countedGoals = state.summaryCountedGoals;
++        final countedGoals = state.averagedGoals;
++        // Only habits with nothing due yet: there is no average to show.
++        final noAverage =
++            countedGoals.isEmpty && state.summaryCountedGoals.isNotEmpty;
+         final overallProgress = countedGoals.isEmpty
+             ? 0.0
+             : countedGoals.fold<double>(
+@@ -57,6 +61,7 @@ class HomeBody extends StatelessWidget {
+                 const SizedBox(height: 20),
+                 SummaryBox(
+                   progress: overallProgress,
++                  progressLabel: noAverage ? emptyValueDash : null,
+                   content: OverallText(
+                     onTrackCount: onTrackCount,
+                     atRiskCount: atRiskCount,
+diff --git a/test/average_consistency_test.dart b/test/average_consistency_test.dart
+new file mode 100644
+index 0000000..955c98f
+--- /dev/null
++++ b/test/average_consistency_test.dart
+@@ -0,0 +1,125 @@
++import 'dart:io';
++
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/core/locale/localization_delegates.dart';
++import 'package:trajectory/core/theme/theme_cubit.dart';
++import 'package:trajectory/core/widgets/summary_box_widget.dart';
++import 'package:trajectory/features/Goals/data/database/goal_database.dart';
++import 'package:trajectory/features/Goals/data/models/models.dart';
++import 'package:trajectory/features/Goals/data/repositories/daily_action_repository.dart';
++import 'package:trajectory/features/Goals/data/repositories/goal_repository.dart';
++import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
++import 'package:trajectory/features/Goals/presentation/views/widgets/goals_banner.dart';
++import 'package:trajectory/features/Home/presentation/views/widgets/home_body.dart';
++
++/// Home and the Goals banner must read the same average. A habit with
++/// nothing due yet has no rate (its tile shows a dash), so it is left out
++/// of both instead of counting as 0% on Home.
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  late GoalCubit cubit;
++  late GoalDatabase db;
++  late String path;
++
++  Future<void> seed(WidgetTester tester, {required bool withQuantity}) async {
++    SharedPreferences.setMockInitialValues({});
++    tester.view.physicalSize = const Size(390, 1200);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final n = DateTime.now();
++    final today = DateTime.utc(n.year, n.month, n.day);
++    path = '/tmp/avg-${DateTime.now().microsecondsSinceEpoch}.db';
++    db = GoalDatabase(databasePath: path);
++    cubit = GoalCubit(
++      repository: SqliteGoalRepository(database: db),
++      actionRepository: SqliteDailyActionRepository(database: db),
++    );
++    addTearDown(() async {
++      await cubit.close();
++      await db.close();
++      if (File(path).existsSync()) File(path).deleteSync();
++    });
++    await tester.runAsync(() async {
++      final repo = SqliteGoalRepository(database: db);
++      // Started today: nothing is due yet.
++      await repo.saveGoal(
++        Goal(
++          id: 'habit',
++          title: 'Habit',
++          type: GoalType.recurring,
++          startDate: today,
++          endDate: today.add(const Duration(days: 10)),
++          frequency: 1,
++          period: GoalPeriod.daily,
++        ),
++      );
++      if (withQuantity) {
++        await repo.saveGoal(
++          Goal(
++            id: 'q',
++            title: 'Pages',
++            type: GoalType.quantitative,
++            startDate: today,
++            deadline: today.add(const Duration(days: 10)),
++            targetValue: 10,
++            currentValue: 5,
++            unit: 'pages',
++          ),
++        );
++      }
++      await cubit.loadGoals();
++    });
++  }
++
++  Widget app(Widget child) => MultiBlocProvider(
++    providers: [
++      BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
++      BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
++      BlocProvider<GoalCubit>.value(value: cubit),
++    ],
++    child: MaterialApp(
++      locale: const Locale('en'),
++      supportedLocales: LocaleCubit.supported,
++      localizationsDelegates: appLocalizationsDelegates,
++      home: Scaffold(body: child),
++    ),
++  );
++
++  testWidgets('a habit with nothing due does not drag Home below the banner', (
++    tester,
++  ) async {
++    await seed(tester, withQuantity: true);
++    expect(
++      cubit.state.goals.firstWhere((g) => g.id == 'habit').showsAdherenceDash,
++      isTrue,
++    );
++    await tester.pumpWidget(app(const HomeBody()));
++    await tester.pump();
++    final home = tester.widget<SummaryBox>(find.byType(SummaryBox));
++    expect(home.progress, 0.5);
++    expect(home.progressLabel, isNull);
++
++    await tester.pumpWidget(app(GoalsBanner(goals: cubit.state.goals)));
++    await tester.pump();
++    expect(find.textContaining('50%'), findsOneWidget);
++  });
++
++  testWidgets('only no-due habits: Home shows a dash like the banner', (
++    tester,
++  ) async {
++    await seed(tester, withQuantity: false);
++    await tester.pumpWidget(app(const HomeBody()));
++    await tester.pump();
++    final home = tester.widget<SummaryBox>(find.byType(SummaryBox));
++    expect(home.progressLabel, '—');
++
++    await tester.pumpWidget(app(GoalsBanner(goals: cubit.state.goals)));
++    await tester.pump();
++    expect(find.textContaining('%'), findsNothing);
++  });
++}
+diff --git a/test/goal_completion_clears_plan_test.dart b/test/goal_completion_clears_plan_test.dart
+index e548f68..154932b 100644
+--- a/test/goal_completion_clears_plan_test.dart
++++ b/test/goal_completion_clears_plan_test.dart
+@@ -41,7 +41,7 @@ void main() {
+       actionRepository: actionRepository,
+       goalRepository: goalRepository,
+     );
+-    final now = DateTime.now().toUtc();
++    final now = DateTime.now();
+     today = DateTime.utc(now.year, now.month, now.day);
+     await goalCubit.addGoal(
+       Goal(
+diff --git a/test/ongoing_habit_preview_test.dart b/test/ongoing_habit_preview_test.dart
+index 5167f0e..f8b36e9 100644
+--- a/test/ongoing_habit_preview_test.dart
++++ b/test/ongoing_habit_preview_test.dart
+@@ -72,7 +72,7 @@ void main() {
+     goalRepository = SqliteGoalRepository(database: database);
+     actionRepository = SqliteDailyActionRepository(database: database);
+ 
+-    final now = DateTime.now().toUtc();
++    final now = DateTime.now();
+     final today = DateTime.utc(now.year, now.month, now.day);
+     final cubit = GoalCubit(
+       repository: goalRepository,
+diff --git a/test/promo_screenshots_test.dart b/test/promo_screenshots_test.dart
+index 2c5af13..5cd00cd 100644
+--- a/test/promo_screenshots_test.dart
++++ b/test/promo_screenshots_test.dart
+@@ -72,7 +72,7 @@ void main() {
+     goalRepository = SqliteGoalRepository(database: database);
+     actionRepository = SqliteDailyActionRepository(database: database);
+ 
+-    final now = DateTime.now().toUtc();
++    final now = DateTime.now();
+     final today = DateTime.utc(now.year, now.month, now.day);
+ 
+     final reading = Goal(
+@@ -341,7 +341,7 @@ void main() {
+         // two actions through the repository + reload gives the faithful
+         // mixed state: counter reads "2 of N complete", remaining rows
+         // stay pending.
+-        final today = DateTime.now().toUtc();
++        final today = DateTime.now();
+         final actions = await actionRepository.getForDate(
+           DateTime.utc(today.year, today.month, today.day),
+         );
+diff --git a/test/screenshot_test.dart b/test/screenshot_test.dart
+index 01ed16c..2e0c008 100644
+--- a/test/screenshot_test.dart
++++ b/test/screenshot_test.dart
+@@ -107,7 +107,7 @@ void main() {
+     goalRepository = SqliteGoalRepository(database: database);
+     actionRepository = SqliteDailyActionRepository(database: database);
+ 
+-    final now = DateTime.now().toUtc();
++    final now = DateTime.now();
+     final today = DateTime.utc(now.year, now.month, now.day);
+     final reading = Goal(
+       id: 'goal-reading',
+diff --git a/test/usersim_3day_test.dart b/test/usersim_3day_test.dart
+index 8513d95..3454d67 100644
+--- a/test/usersim_3day_test.dart
++++ b/test/usersim_3day_test.dart
+@@ -43,7 +43,7 @@ void main() {
+       print('ANOMALY: $s');
+     }
+ 
+-    final now = DateTime.now().toUtc();
++    final now = DateTime.now();
+     final today = DateTime.utc(now.year, now.month, now.day);
+ 
+     final dbFile = File(

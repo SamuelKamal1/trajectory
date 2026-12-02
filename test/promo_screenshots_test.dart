@@ -72,7 +72,7 @@ void main() {
     goalRepository = SqliteGoalRepository(database: database);
     actionRepository = SqliteDailyActionRepository(database: database);
 
-    final now = DateTime.now().toUtc();
+    final now = DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
 
     final reading = Goal(
@@ -341,7 +341,7 @@ void main() {
         // two actions through the repository + reload gives the faithful
         // mixed state: counter reads "2 of N complete", remaining rows
         // stay pending.
-        final today = DateTime.now().toUtc();
+        final today = DateTime.now();
         final actions = await actionRepository.getForDate(
           DateTime.utc(today.year, today.month, today.day),
         );

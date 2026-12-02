@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/constant.dart';
+import 'package:trajectory/core/utils/empty_value.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/Goals/data/models/models.dart';
 import 'package:trajectory/features/Goals/presentation/bloc/goal_cubit.dart';
@@ -34,7 +35,10 @@ class HomeBody extends StatelessWidget {
           GoalScheduleStatus.offTrack,
         );
         final completedCount = state.completedGoals.length;
-        final countedGoals = state.summaryCountedGoals;
+        final countedGoals = state.averagedGoals;
+        // Only habits with nothing due yet: there is no average to show.
+        final noAverage =
+            countedGoals.isEmpty && state.summaryCountedGoals.isNotEmpty;
         final overallProgress = countedGoals.isEmpty
             ? 0.0
             : countedGoals.fold<double>(
@@ -57,6 +61,7 @@ class HomeBody extends StatelessWidget {
                 const SizedBox(height: 20),
                 SummaryBox(
                   progress: overallProgress,
+                  progressLabel: noAverage ? emptyValueDash : null,
                   content: OverallText(
                     onTrackCount: onTrackCount,
                     atRiskCount: atRiskCount,
