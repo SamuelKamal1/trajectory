@@ -24,10 +24,33 @@ class NotificationService {
   NotificationService(
     this._gateway, {
     Future<SharedPreferences> Function()? preferences,
-  }) : _preferences = preferences ?? SharedPreferences.getInstance;
+    Future<bool> Function()? permissionCheck,
+  }) : _preferences = preferences ?? SharedPreferences.getInstance,
+       _permissionCheck = permissionCheck;
 
   final ReminderGateway _gateway;
   final Future<SharedPreferences> Function() _preferences;
+
+  /// Passive permission check used by the Settings switch. It never opens a
+  /// prompt, so the switch shows what Android has actually granted.
+  final Future<bool> Function()? _permissionCheck;
+
+  /// Whether the OS currently allows reminders, without asking for anything.
+  /// Platforms with no runtime notification permission report true so the
+  /// switch follows the stored preference there.
+  Future<bool> permissionGranted() async {
+    try {
+      final check = _permissionCheck;
+      if (check != null) return await check();
+      final gateway = _gateway;
+      if (gateway is LocalReminderGateway) return await gateway.permissionsGranted();
+      return true;
+    } on UnsupportedError {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Same key the settings screen reads and writes.
   static const String enabledPreferenceKey = 'notificationsEnabled';
@@ -61,15 +84,18 @@ class NotificationService {
 
   Future<bool> requestUserPermission() => _gateway.requestPermissions();
 
-  /// Turns the daily reminder on or off.
-  Future<void> applyEnabled(bool enabled) async {
+  /// Turns the daily reminder on or off. Returns whether the reminder is now
+  /// really scheduled, which is false when the permission was refused or the
+  /// platform failed.
+  Future<bool> applyEnabled(bool enabled) async {
     if (!enabled) {
       await _cancel();
-      return;
+      return false;
     }
     if (_gateway is LocalReminderGateway) await _gateway.requestPermissions();
     final prefs = await _preferences();
     await _schedule(prefs);
+    return status.value == ReminderStatus.scheduled;
   }
 
   /// Persists the user-chosen reminder time and reschedules the reminder

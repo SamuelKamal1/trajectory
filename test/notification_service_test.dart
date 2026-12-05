@@ -146,6 +146,36 @@ void main() {
 
     expect(gateway.scheduleCalls, 1);
   });
+
+  test('permissionGranted uses the injected check and never prompts', () async {
+    SharedPreferences.setMockInitialValues({});
+    final gateway = FakeReminderGateway();
+    var checks = 0;
+    final service = NotificationService(
+      gateway,
+      permissionCheck: () async {
+        checks++;
+        return false;
+      },
+    );
+
+    expect(await service.permissionGranted(), isFalse);
+    expect(checks, 1);
+    expect(gateway.permissionRequests, 0);
+  });
+
+  test('applyEnabled reports whether the reminder really scheduled', () async {
+    SharedPreferences.setMockInitialValues({});
+    final gateway = FakeReminderGateway()..granted = false;
+    final service = NotificationService(gateway);
+
+    expect(await service.applyEnabled(true), isFalse);
+    expect(service.status.value, ReminderStatus.permissionDenied);
+
+    gateway.granted = true;
+    expect(await service.applyEnabled(true), isTrue);
+    expect(service.status.value, ReminderStatus.scheduled);
+  });
 }
 
 class UnsupportedReminderGateway extends FakeReminderGateway {

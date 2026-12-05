@@ -6,8 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trajectory/core/locale/l10n_ext.dart';
 import 'package:trajectory/core/locale/locale_cubit.dart';
-import 'package:trajectory/core/notifications/goal_reminder_bridge.dart';
 import 'package:trajectory/core/notifications/notification_service.dart';
+import 'package:trajectory/core/notifications/overlay_opt_in.dart';
 import 'package:trajectory/core/theme/theme_cubit.dart';
 import 'package:trajectory/core/utils/styles.dart';
 import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
@@ -17,7 +17,10 @@ import 'package:trajectory/features/Settings/presentation/views/widgets/settings
 import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list_item.dart';
 
 class SettingsList extends StatefulWidget {
-  const SettingsList({super.key});
+  const SettingsList({super.key, this.overlayOptIn});
+
+  /// Injected by tests; the app uses the shared default.
+  final OverlayOptIn? overlayOptIn;
 
   @override
   State<SettingsList> createState() => _SettingsListState();
@@ -25,10 +28,12 @@ class SettingsList extends StatefulWidget {
 
 class _SettingsListState extends State<SettingsList>
     with WidgetsBindingObserver {
+  late final OverlayOptIn _optIn = widget.overlayOptIn ?? OverlayOptIn();
   static const _notificationsKey = 'notificationsEnabled';
   static const _prioritySchedulingKey = 'priority_scheduling';
 
   bool _notificationsEnabled = true;
+  bool _notificationsAllowed = true;
   bool _priorityScheduling = true;
   bool _overlayEnabled = false;
   bool _overlayAllowed = false;
@@ -53,10 +58,10 @@ class _SettingsListState extends State<SettingsList>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Returning from the Android overlay-permission screen can flip the
-    // stored value (native enables it on grant), so re-read on resume.
+    // Coming back from an Android permission screen: finish a popup tap and
+    // re-read the notification permission, which the user may have changed.
     if (state == AppLifecycleState.resumed) {
-      _refreshOverlayStatus();
+      _onResumed();
     }
   }
 
@@ -71,6 +76,10 @@ class _SettingsListState extends State<SettingsList>
       _reminderTime = TimeOfDay(hour: time.hour, minute: time.minute);
       _loaded = true;
     });
+    // Read the permission-backed switches before any database work, so they
+    // never show a stale value while the read lands.
+    await _refreshNotificationPermission();
+    await _refreshOverlayStatus();
     // The planning flag lives next to the daily budget in the goal
     // database; apply it whenever the read lands.
     final db = await GoalDatabase().database;
@@ -86,45 +95,78 @@ class _SettingsListState extends State<SettingsList>
       _priorityScheduling =
           rows.isEmpty || (rows.single['value'] as String) != '0';
     });
-    await _refreshOverlayStatus();
   }
 
-  /// Reads the native overlay state (the same store the reminder timing
-  /// page uses) so this switch always shows what is actually stored.
+  /// Reads the stored popup opt-in and the Android permission, so the switch
+  /// shows what can actually run rather than what was last tapped.
   Future<void> _refreshOverlayStatus() async {
     try {
-      final overlay = await GoalReminderBridge.overlayStatus();
-      if (!mounted) {
-        return;
-      }
+      final status = await _optIn.read();
+      if (!mounted) return;
       setState(() {
-        _overlayEnabled = overlay.enabled;
-        _overlayAllowed = overlay.allowed;
+        _overlayEnabled = status.enabled;
+        _overlayAllowed = status.allowed;
       });
     } catch (_) {
       // Overlay status is best-effort; the toggle still works without it.
     }
   }
 
+  /// Reads the notification permission so the switch follows Android, not
+  /// only the stored preference. Passive: it never prompts and never
+  /// reschedules, so opening Settings changes nothing on screen or on disk.
+  Future<void> _refreshNotificationPermission() async {
+    final allowed = await notificationService.permissionGranted();
+    if (!mounted) return;
+    setState(() => _notificationsAllowed = allowed);
+  }
+
+  /// A tap on the popup switch: Android is asked first and the opt-in is kept
+  /// only when it is granted, so the switch never claims a popup that cannot
+  /// appear.
   Future<void> _setOverlayEnabled(bool value) async {
-    await GoalReminderBridge.setOverlay(value);
-    if (value && !_overlayAllowed) {
-      try {
-        await GoalReminderBridge.openSettings('overlay');
-      } catch (_) {}
+    try {
+      final status = await _optIn.toggle(value);
+      if (!mounted) return;
+      setState(() {
+        _overlayEnabled = status.enabled;
+        _overlayAllowed = status.allowed;
+      });
+    } catch (_) {
+      // Leave the switch where it was if the platform call fails.
     }
-    // Show the stored native value, not the tap: the reminder timing page
-    // reads the same store, so both screens stay in sync.
-    await _refreshOverlayStatus();
+  }
+
+  /// Back from an Android screen: finish a popup tap, then re-read the
+  /// notification permission.
+  Future<void> _onResumed() async {
+    try {
+      final status = await _optIn.resume();
+      if (mounted) {
+        setState(() {
+          _overlayEnabled = status.enabled;
+          _overlayAllowed = status.allowed;
+        });
+      }
+    } catch (_) {}
+    await _refreshNotificationPermission();
   }
 
   Future<void> _setNotificationsEnabled(bool value) async {
-    setState(() {
-      _notificationsEnabled = value;
-    });
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_notificationsKey, value);
-    await notificationService.applyEnabled(value);
+    if (!value) {
+      setState(() => _notificationsEnabled = false);
+      await prefs.setBool(_notificationsKey, false);
+      await notificationService.applyEnabled(false);
+      await _refreshNotificationPermission();
+      return;
+    }
+    // The stored preference is the user's intent and stays on, but the switch
+    // only turns on once Android has granted notifications.
+    await prefs.setBool(_notificationsKey, true);
+    if (mounted) setState(() => _notificationsEnabled = true);
+    await notificationService.applyEnabled(true);
+    await _refreshNotificationPermission();
   }
 
   /// Toggles budget-aware priority scheduling and replans right away so
@@ -376,6 +418,9 @@ class _SettingsListState extends State<SettingsList>
 
   @override
   Widget build(BuildContext context) {
+    // The reminder row follows the switch: on only when the stored
+    // preference and the Android permission are both there.
+    final reminderOn = _notificationsEnabled && _notificationsAllowed;
     return SingleChildScrollView(
       child: Container(
         decoration: BoxDecoration(
@@ -395,7 +440,7 @@ class _SettingsListState extends State<SettingsList>
               icon: Icons.notifications_outlined,
               title: context.l10n.notifications,
               trailing: _switch(
-                _notificationsEnabled,
+                reminderOn,
                 _loaded ? _setNotificationsEnabled : null,
               ),
             ),
@@ -447,13 +492,11 @@ class _SettingsListState extends State<SettingsList>
               title: context.l10n.dailyReminderTime,
               trailing: TextButton(
                 key: const ValueKey('reminder-window'),
-                onPressed: _loaded && _notificationsEnabled
-                    ? _pickReminderTime
-                    : null,
+                onPressed: _loaded && reminderOn ? _pickReminderTime : null,
                 child: Text(
                   _reminderTime.format(context),
                   style: Styles.textStyle14(context).copyWith(
-                    color: _notificationsEnabled
+                    color: reminderOn
                         ? (Theme.of(context).colorScheme.brightness ==
                                   Brightness.light
                               ? const Color(0xFF006B64)
@@ -471,7 +514,10 @@ class _SettingsListState extends State<SettingsList>
                 'نافذة تذكير فوق التطبيقات',
                 'Popup over other apps',
               ),
-              trailing: _switch(_overlayEnabled, _setOverlayEnabled),
+              trailing: _switch(
+                _overlayEnabled && _overlayAllowed,
+                _loaded ? _setOverlayEnabled : null,
+              ),
             ),
             SettingsDivider(),
             SettingsListItem(

@@ -43,12 +43,16 @@ class MainActivity : FlutterActivity() {
             if(call.method=="overlayStatus") {result.success(mapOf("allowed" to Settings.canDrawOverlays(this),"enabled" to getSharedPreferences("goal_reminders",MODE_PRIVATE).getBoolean("overlay_enabled",false)));return@setMethodCallHandler}
             if(call.method=="setOverlay") {
                 val enabled=call.argument<Boolean>("enabled")?:false
-                getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().putBoolean("overlay_enabled",enabled).apply()
-                if(!enabled) {
+                // Store the opt-in only while Android allows the overlay, so
+                // every screen reads a state that can actually run.
+                val allowed=Settings.canDrawOverlays(this)
+                val stored=enabled && allowed
+                getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().putBoolean("overlay_enabled",stored).apply()
+                if(!stored) {
                     getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().remove("pending_overlay_day").apply()
                     stopService(Intent(this,ReminderOverlayService::class.java))
                 }
-                result.success(true);return@setMethodCallHandler
+                result.success(mapOf("allowed" to allowed,"enabled" to stored));return@setMethodCallHandler
             }
             if(call.method=="permissionNeeds") {
                 result.success(mapOf(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:trajectory/core/notifications/goal_reminder_bridge.dart';
+import 'package:trajectory/core/notifications/overlay_opt_in.dart';
 import 'package:trajectory/core/notifications/notification_service.dart';
 import 'package:trajectory/core/widgets/planning_style.dart';
 
@@ -104,7 +105,10 @@ class PrivacyPolicyView extends StatelessWidget {
 }
 
 class ReminderHelpView extends StatefulWidget {
-  const ReminderHelpView({super.key});
+  const ReminderHelpView({super.key, this.overlayOptIn});
+
+  /// Injected by tests; the app uses the shared default.
+  final OverlayOptIn? overlayOptIn;
   @override
   State<ReminderHelpView> createState() => _ReminderHelpViewState();
 }
@@ -114,6 +118,7 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
   bool? exact;
   bool overlayAllowed = false;
   bool overlayEnabled = false;
+  late final OverlayOptIn _optIn = widget.overlayOptIn ?? OverlayOptIn();
   @override
   void initState() {
     super.initState();
@@ -135,7 +140,9 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
   Future<void> _refresh() async {
     try {
       final v = await GoalReminderBridge.exactAllowed();
-      final overlay = await GoalReminderBridge.overlayStatus();
+      // A popup tap that sent the user to Android finishes here once the
+      // permission is granted.
+      final overlay = await _optIn.resume();
       if (mounted) {
         setState(() {
           exact = v;
@@ -143,10 +150,10 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
           overlayEnabled = overlay.enabled;
         });
       }
-      await notificationService.syncOnLaunch();
     } catch (_) {
       if (mounted) setState(() => exact = null);
     }
+    await notificationService.syncOnLaunch();
   }
 
   Future<void> _settings(String kind) async {
@@ -268,7 +275,7 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
               'Optional. No auto-close timer; waits for unlock. Ongoing notification with Stop.',
             ),
           ),
-          value: overlayEnabled,
+          value: overlayEnabled && overlayAllowed,
           activeThumbColor:
               (Theme.of(c).colorScheme.brightness == Brightness.light
               ? const Color(0xFF006B64)
@@ -281,9 +288,12 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
           inactiveThumbColor: Colors.grey[400],
           trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
           onChanged: (v) async {
-            await GoalReminderBridge.setOverlay(v);
-            if (mounted) setState(() => overlayEnabled = v);
-            if (v && !overlayAllowed) await _settings('overlay');
+            final status = await _optIn.toggle(v);
+            if (!mounted) return;
+            setState(() {
+              overlayAllowed = status.allowed;
+              overlayEnabled = status.enabled;
+            });
           },
         ),
         if (overlayEnabled && !overlayAllowed)

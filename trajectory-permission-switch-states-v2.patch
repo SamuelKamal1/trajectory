@@ -1,0 +1,930 @@
+trajectory-permission-switch-states-v2.patch
+Base: SamuelKamal1/trajectory main at 7689c7f ("fix(summary): one average rule for Home and Goals, and a date fix for the promo test")
+Confirmed against the repo: 7689c7f is still the newest main (fetched Dec 4, 21:44 Cairo), so no rebase was needed.
+Version after the patch: 1.0.21+38 (Settings > About)
+
+v2 REPLACES trajectory-permission-switch-states.patch (v1). v1 was never sent to the phone and never applied; if it is sitting in the repo, delete it. No screen text, line or button was added in v2.
+
+CHECK:         git apply --check trajectory-permission-switch-states-v2.patch
+APPLY:         git apply trajectory-permission-switch-states-v2.patch
+CRLF FALLBACK: git apply --ignore-whitespace trajectory-permission-switch-states-v2.patch
+REVERT:        git apply -R trajectory-permission-switch-states-v2.patch
+
+If WhatsApp will not send a .patch file, send it as trajectory-permission-switch-states-v2.patch.txt
+and rename it before applying:
+  mv trajectory-permission-switch-states-v2.patch.txt trajectory-permission-switch-states-v2.patch
+The CHECK / APPLY / REVERT commands above stay the same.
+
+COMMIT MESSAGE:
+fix(settings): make every switch show the real permission state
+
+- The popup switch no longer turns on when "Display over other apps" was refused: Android is asked first, and the opt-in is stored only once it is granted
+- The notification switch shows off while Android refuses notifications, and turns on by itself when the permission is granted later
+- The reminder preference itself stays on, so it starts as soon as the permission exists
+- The reminder time row follows the switch, so a switched-off reminder looks exactly as it did before
+- The popup switch on the reminder setup page follows the same rule as the one in Settings
+- Native: setOverlay stores the opt-in only while the overlay is allowed and returns the state it now holds
+- Bump 1.0.21+38
+- Tests: overlay_opt_in_test, settings_permission_switches_test, reminder_help_overlay_switch_test, notification_service_test additions
+
+CHANGES:
+- lib/core/notifications/overlay_opt_in.dart (new): one rule for the popup switch - on only with the opt-in AND the permission, Android asked first, and the tap finishes when the user comes back from the Android screen
+- lib/features/Settings/presentation/views/widgets/settings_list.dart: notification switch and reminder time row use stored preference AND permission; popup switch uses OverlayOptIn; both re-read on resume; opening Settings schedules nothing and shows nothing new
+- lib/features/Settings/presentation/views/widgets/release_help.dart: reminder setup page popup switch uses OverlayOptIn, so the two pages can no longer disagree
+- lib/core/notifications/notification_service.dart: passive permissionGranted() that never prompts; applyEnabled reports whether the reminder really scheduled; optional permissionCheck for tests
+- lib/core/notifications/goal_reminder_bridge.dart: setOverlay returns {allowed, enabled}
+- android/app/src/main/kotlin/com/samuelkamal/trajectory/MainActivity.kt: setOverlay checks Settings.canDrawOverlays and stores the opt-in only when it is granted; returns the stored state
+- pubspec.yaml, lib/core/app_version.dart: 1.0.21+38
+- test/overlay_opt_in_test.dart (new, 6 tests), test/settings_permission_switches_test.dart (new, 4 widget tests), test/reminder_help_overlay_switch_test.dart (new, 3 widget tests), test/notification_service_test.dart (2 tests)
+
+SWITCHES AUDITED (every switch in the app, four total):
+- Notifications, Settings: permission-backed, fixed (POST_NOTIFICATIONS / notification channel)
+- Popup over other apps, Settings: permission-backed, fixed (Display over other apps)
+- Popup over other apps, Reminder setup page: permission-backed, fixed (same rule)
+- Priority time scheduling, Settings: not permission-backed; it reads and writes the goal database, so there is no permission it could misreport. Unchanged, still covered by its existing test.
+
+VISIBLE CHANGE: none in layout. Rendered the Settings screen at 320px in Arabic and English from this patch and from untouched 7689c7f and compared the images byte for byte: identical when the permission is granted. With notifications refused, the screen is byte-identical to 7689c7f with the reminder switched off (switch off, time row greyed, no message). The only difference anywhere is where the switch sits. After a refused tap the existing "permission denied" line still appears, as it always did.
+
+LIMITATIONS: debug, unit and widget tests only. No handset, no release build. The Kotlin file was not compiled here (no Android SDK in this environment), so run ./gradlew assembleDebug before installing. The real popup and the real Android permission screens need a phone. No goldens, no pubspec.lock, no test/failures in the patch.
+
+diff --git a/android/app/src/main/kotlin/com/samuelkamal/trajectory/MainActivity.kt b/android/app/src/main/kotlin/com/samuelkamal/trajectory/MainActivity.kt
+index 37b7c57..d96c789 100644
+--- a/android/app/src/main/kotlin/com/samuelkamal/trajectory/MainActivity.kt
++++ b/android/app/src/main/kotlin/com/samuelkamal/trajectory/MainActivity.kt
+@@ -43,12 +43,16 @@ class MainActivity : FlutterActivity() {
+             if(call.method=="overlayStatus") {result.success(mapOf("allowed" to Settings.canDrawOverlays(this),"enabled" to getSharedPreferences("goal_reminders",MODE_PRIVATE).getBoolean("overlay_enabled",false)));return@setMethodCallHandler}
+             if(call.method=="setOverlay") {
+                 val enabled=call.argument<Boolean>("enabled")?:false
+-                getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().putBoolean("overlay_enabled",enabled).apply()
+-                if(!enabled) {
++                // Store the opt-in only while Android allows the overlay, so
++                // every screen reads a state that can actually run.
++                val allowed=Settings.canDrawOverlays(this)
++                val stored=enabled && allowed
++                getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().putBoolean("overlay_enabled",stored).apply()
++                if(!stored) {
+                     getSharedPreferences("goal_reminders",MODE_PRIVATE).edit().remove("pending_overlay_day").apply()
+                     stopService(Intent(this,ReminderOverlayService::class.java))
+                 }
+-                result.success(true);return@setMethodCallHandler
++                result.success(mapOf("allowed" to allowed,"enabled" to stored));return@setMethodCallHandler
+             }
+             if(call.method=="permissionNeeds") {
+                 result.success(mapOf(
+diff --git a/lib/core/app_version.dart b/lib/core/app_version.dart
+index 1fe9bc5..7f1609f 100644
+--- a/lib/core/app_version.dart
++++ b/lib/core/app_version.dart
+@@ -1,4 +1,4 @@
+ /// Version shown in Settings so testers can report the exact build.
+ /// Keep in sync with `version:` in pubspec.yaml (a test enforces it).
+-const String appVersionName = '1.0.20';
+-const String appBuildNumber = '37';
++const String appVersionName = '1.0.21';
++const String appBuildNumber = '38';
+diff --git a/lib/core/notifications/goal_reminder_bridge.dart b/lib/core/notifications/goal_reminder_bridge.dart
+index 2802355..018fbd6 100644
+--- a/lib/core/notifications/goal_reminder_bridge.dart
++++ b/lib/core/notifications/goal_reminder_bridge.dart
+@@ -5,21 +5,27 @@ import 'package:shared_preferences/shared_preferences.dart';
+ /// Android checks the database afresh at every alert slot, even without Flutter.
+ class GoalReminderBridge {
+   static const channel = MethodChannel('trajectory/goal_reminders');
++
++  static ({bool allowed, bool enabled}) _status(Map<String, dynamic>? value) =>
++      (allowed: value?['allowed'] == true, enabled: value?['enabled'] == true);
++
+   static Future<({bool allowed, bool enabled})> overlayStatus() async {
+     if (!Platform.isAndroid) return (allowed: false, enabled: false);
+     final value = await channel.invokeMapMethod<String, dynamic>(
+       'overlayStatus',
+     );
+-    return (
+-      allowed: value?['allowed'] == true,
+-      enabled: value?['enabled'] == true,
+-    );
++    return _status(value);
+   }
+ 
+-  static Future<void> setOverlay(bool enabled) async {
+-    if (Platform.isAndroid) {
+-      await channel.invokeMethod('setOverlay', {'enabled': enabled});
+-    }
++  /// Stores the popup opt-in. Android keeps it only while it actually allows
++  /// the overlay, and returns the state it now holds.
++  static Future<({bool allowed, bool enabled})> setOverlay(bool enabled) async {
++    if (!Platform.isAndroid) return (allowed: false, enabled: false);
++    final value = await channel.invokeMapMethod<String, dynamic>(
++      'setOverlay',
++      {'enabled': enabled},
++    );
++    return _status(value);
+   }
+ 
+   static Future<bool?> exactAllowed() async {
+diff --git a/lib/core/notifications/notification_service.dart b/lib/core/notifications/notification_service.dart
+index 77d42be..bde60ac 100644
+--- a/lib/core/notifications/notification_service.dart
++++ b/lib/core/notifications/notification_service.dart
+@@ -24,11 +24,34 @@ class NotificationService {
+   NotificationService(
+     this._gateway, {
+     Future<SharedPreferences> Function()? preferences,
+-  }) : _preferences = preferences ?? SharedPreferences.getInstance;
++    Future<bool> Function()? permissionCheck,
++  }) : _preferences = preferences ?? SharedPreferences.getInstance,
++       _permissionCheck = permissionCheck;
+ 
+   final ReminderGateway _gateway;
+   final Future<SharedPreferences> Function() _preferences;
+ 
++  /// Passive permission check used by the Settings switch. It never opens a
++  /// prompt, so the switch shows what Android has actually granted.
++  final Future<bool> Function()? _permissionCheck;
++
++  /// Whether the OS currently allows reminders, without asking for anything.
++  /// Platforms with no runtime notification permission report true so the
++  /// switch follows the stored preference there.
++  Future<bool> permissionGranted() async {
++    try {
++      final check = _permissionCheck;
++      if (check != null) return await check();
++      final gateway = _gateway;
++      if (gateway is LocalReminderGateway) return await gateway.permissionsGranted();
++      return true;
++    } on UnsupportedError {
++      return true;
++    } catch (_) {
++      return false;
++    }
++  }
++
+   /// Same key the settings screen reads and writes.
+   static const String enabledPreferenceKey = 'notificationsEnabled';
+ 
+@@ -61,15 +84,18 @@ class NotificationService {
+ 
+   Future<bool> requestUserPermission() => _gateway.requestPermissions();
+ 
+-  /// Turns the daily reminder on or off.
+-  Future<void> applyEnabled(bool enabled) async {
++  /// Turns the daily reminder on or off. Returns whether the reminder is now
++  /// really scheduled, which is false when the permission was refused or the
++  /// platform failed.
++  Future<bool> applyEnabled(bool enabled) async {
+     if (!enabled) {
+       await _cancel();
+-      return;
++      return false;
+     }
+     if (_gateway is LocalReminderGateway) await _gateway.requestPermissions();
+     final prefs = await _preferences();
+     await _schedule(prefs);
++    return status.value == ReminderStatus.scheduled;
+   }
+ 
+   /// Persists the user-chosen reminder time and reschedules the reminder
+diff --git a/lib/core/notifications/overlay_opt_in.dart b/lib/core/notifications/overlay_opt_in.dart
+new file mode 100644
+index 0000000..ce7ff22
+--- /dev/null
++++ b/lib/core/notifications/overlay_opt_in.dart
+@@ -0,0 +1,67 @@
++import 'goal_reminder_bridge.dart';
++
++/// What Android reports for the "popup over other apps" feature: the stored
++/// opt-in, and whether the overlay permission is actually granted.
++typedef OverlayStatus = ({bool allowed, bool enabled});
++
++/// One rule for the popup switch on every screen that shows it.
++///
++/// The switch shows the opt-in only while Android allows the overlay, and a
++/// tap asks Android first: the opt-in is kept only when the permission is
++/// granted, so the switch never claims a popup that cannot appear.
++class OverlayOptIn {
++  OverlayOptIn({
++    Future<OverlayStatus> Function()? read,
++    Future<void> Function(bool)? write,
++    Future<void> Function()? openSettings,
++  }) : _read = read ?? GoalReminderBridge.overlayStatus,
++       _write = write ?? GoalReminderBridge.setOverlay,
++       _openSettings =
++           openSettings ?? (() => GoalReminderBridge.openSettings('overlay'));
++
++  final Future<OverlayStatus> Function() _read;
++  final Future<void> Function(bool) _write;
++  final Future<void> Function() _openSettings;
++
++  /// Set while the app is away at the Android screen for a switch tap.
++  bool _asked = false;
++
++  /// The value a switch shows: the popup needs both the opt-in and the
++  /// permission.
++  static bool showsOn(OverlayStatus status) => status.enabled && status.allowed;
++
++  Future<OverlayStatus> read() => _read();
++
++  /// Handles a switch tap and returns the state to display afterwards.
++  Future<OverlayStatus> toggle(bool value) async {
++    if (!value) {
++      _asked = false;
++      await _write(false);
++      return _read();
++    }
++    final current = await _read();
++    if (current.allowed) {
++      await _write(true);
++      return _read();
++    }
++    // No permission yet: ask Android and keep the opt-in off until it is
++    // granted, so a refusal cannot leave the switch claiming the popup.
++    _asked = true;
++    try {
++      await _openSettings();
++    } catch (_) {
++      _asked = false;
++    }
++    return _read();
++  }
++
++  /// Call when the app comes back, so a permission granted on the Android
++  /// screen completes the tap that opened it.
++  Future<OverlayStatus> resume() async {
++    if (!_asked) return _read();
++    _asked = false;
++    final current = await _read();
++    if (current.allowed && !current.enabled) await _write(true);
++    return _read();
++  }
++}
+diff --git a/lib/features/Settings/presentation/views/widgets/release_help.dart b/lib/features/Settings/presentation/views/widgets/release_help.dart
+index 85ba352..df3ee70 100644
+--- a/lib/features/Settings/presentation/views/widgets/release_help.dart
++++ b/lib/features/Settings/presentation/views/widgets/release_help.dart
+@@ -1,5 +1,6 @@
+ import 'package:material_ui/material_ui.dart';
+ import 'package:trajectory/core/notifications/goal_reminder_bridge.dart';
++import 'package:trajectory/core/notifications/overlay_opt_in.dart';
+ import 'package:trajectory/core/notifications/notification_service.dart';
+ import 'package:trajectory/core/widgets/planning_style.dart';
+ 
+@@ -104,7 +105,10 @@ class PrivacyPolicyView extends StatelessWidget {
+ }
+ 
+ class ReminderHelpView extends StatefulWidget {
+-  const ReminderHelpView({super.key});
++  const ReminderHelpView({super.key, this.overlayOptIn});
++
++  /// Injected by tests; the app uses the shared default.
++  final OverlayOptIn? overlayOptIn;
+   @override
+   State<ReminderHelpView> createState() => _ReminderHelpViewState();
+ }
+@@ -114,6 +118,7 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
+   bool? exact;
+   bool overlayAllowed = false;
+   bool overlayEnabled = false;
++  late final OverlayOptIn _optIn = widget.overlayOptIn ?? OverlayOptIn();
+   @override
+   void initState() {
+     super.initState();
+@@ -135,7 +140,9 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
+   Future<void> _refresh() async {
+     try {
+       final v = await GoalReminderBridge.exactAllowed();
+-      final overlay = await GoalReminderBridge.overlayStatus();
++      // A popup tap that sent the user to Android finishes here once the
++      // permission is granted.
++      final overlay = await _optIn.resume();
+       if (mounted) {
+         setState(() {
+           exact = v;
+@@ -143,10 +150,10 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
+           overlayEnabled = overlay.enabled;
+         });
+       }
+-      await notificationService.syncOnLaunch();
+     } catch (_) {
+       if (mounted) setState(() => exact = null);
+     }
++    await notificationService.syncOnLaunch();
+   }
+ 
+   Future<void> _settings(String kind) async {
+@@ -268,7 +275,7 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
+               'Optional. No auto-close timer; waits for unlock. Ongoing notification with Stop.',
+             ),
+           ),
+-          value: overlayEnabled,
++          value: overlayEnabled && overlayAllowed,
+           activeThumbColor:
+               (Theme.of(c).colorScheme.brightness == Brightness.light
+               ? const Color(0xFF006B64)
+@@ -281,9 +288,12 @@ class _ReminderHelpViewState extends State<ReminderHelpView>
+           inactiveThumbColor: Colors.grey[400],
+           trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+           onChanged: (v) async {
+-            await GoalReminderBridge.setOverlay(v);
+-            if (mounted) setState(() => overlayEnabled = v);
+-            if (v && !overlayAllowed) await _settings('overlay');
++            final status = await _optIn.toggle(v);
++            if (!mounted) return;
++            setState(() {
++              overlayAllowed = status.allowed;
++              overlayEnabled = status.enabled;
++            });
+           },
+         ),
+         if (overlayEnabled && !overlayAllowed)
+diff --git a/lib/features/Settings/presentation/views/widgets/settings_list.dart b/lib/features/Settings/presentation/views/widgets/settings_list.dart
+index 3af5ebe..874db50 100644
+--- a/lib/features/Settings/presentation/views/widgets/settings_list.dart
++++ b/lib/features/Settings/presentation/views/widgets/settings_list.dart
+@@ -6,8 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:flutter_bloc/flutter_bloc.dart';
+ import 'package:trajectory/core/locale/l10n_ext.dart';
+ import 'package:trajectory/core/locale/locale_cubit.dart';
+-import 'package:trajectory/core/notifications/goal_reminder_bridge.dart';
+ import 'package:trajectory/core/notifications/notification_service.dart';
++import 'package:trajectory/core/notifications/overlay_opt_in.dart';
+ import 'package:trajectory/core/theme/theme_cubit.dart';
+ import 'package:trajectory/core/utils/styles.dart';
+ import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
+@@ -17,7 +17,10 @@ import 'package:trajectory/features/Settings/presentation/views/widgets/settings
+ import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list_item.dart';
+ 
+ class SettingsList extends StatefulWidget {
+-  const SettingsList({super.key});
++  const SettingsList({super.key, this.overlayOptIn});
++
++  /// Injected by tests; the app uses the shared default.
++  final OverlayOptIn? overlayOptIn;
+ 
+   @override
+   State<SettingsList> createState() => _SettingsListState();
+@@ -25,10 +28,12 @@ class SettingsList extends StatefulWidget {
+ 
+ class _SettingsListState extends State<SettingsList>
+     with WidgetsBindingObserver {
++  late final OverlayOptIn _optIn = widget.overlayOptIn ?? OverlayOptIn();
+   static const _notificationsKey = 'notificationsEnabled';
+   static const _prioritySchedulingKey = 'priority_scheduling';
+ 
+   bool _notificationsEnabled = true;
++  bool _notificationsAllowed = true;
+   bool _priorityScheduling = true;
+   bool _overlayEnabled = false;
+   bool _overlayAllowed = false;
+@@ -53,10 +58,10 @@ class _SettingsListState extends State<SettingsList>
+ 
+   @override
+   void didChangeAppLifecycleState(AppLifecycleState state) {
+-    // Returning from the Android overlay-permission screen can flip the
+-    // stored value (native enables it on grant), so re-read on resume.
++    // Coming back from an Android permission screen: finish a popup tap and
++    // re-read the notification permission, which the user may have changed.
+     if (state == AppLifecycleState.resumed) {
+-      _refreshOverlayStatus();
++      _onResumed();
+     }
+   }
+ 
+@@ -71,6 +76,10 @@ class _SettingsListState extends State<SettingsList>
+       _reminderTime = TimeOfDay(hour: time.hour, minute: time.minute);
+       _loaded = true;
+     });
++    // Read the permission-backed switches before any database work, so they
++    // never show a stale value while the read lands.
++    await _refreshNotificationPermission();
++    await _refreshOverlayStatus();
+     // The planning flag lives next to the daily budget in the goal
+     // database; apply it whenever the read lands.
+     final db = await GoalDatabase().database;
+@@ -86,45 +95,78 @@ class _SettingsListState extends State<SettingsList>
+       _priorityScheduling =
+           rows.isEmpty || (rows.single['value'] as String) != '0';
+     });
+-    await _refreshOverlayStatus();
+   }
+ 
+-  /// Reads the native overlay state (the same store the reminder timing
+-  /// page uses) so this switch always shows what is actually stored.
++  /// Reads the stored popup opt-in and the Android permission, so the switch
++  /// shows what can actually run rather than what was last tapped.
+   Future<void> _refreshOverlayStatus() async {
+     try {
+-      final overlay = await GoalReminderBridge.overlayStatus();
+-      if (!mounted) {
+-        return;
+-      }
++      final status = await _optIn.read();
++      if (!mounted) return;
+       setState(() {
+-        _overlayEnabled = overlay.enabled;
+-        _overlayAllowed = overlay.allowed;
++        _overlayEnabled = status.enabled;
++        _overlayAllowed = status.allowed;
+       });
+     } catch (_) {
+       // Overlay status is best-effort; the toggle still works without it.
+     }
+   }
+ 
++  /// Reads the notification permission so the switch follows Android, not
++  /// only the stored preference. Passive: it never prompts and never
++  /// reschedules, so opening Settings changes nothing on screen or on disk.
++  Future<void> _refreshNotificationPermission() async {
++    final allowed = await notificationService.permissionGranted();
++    if (!mounted) return;
++    setState(() => _notificationsAllowed = allowed);
++  }
++
++  /// A tap on the popup switch: Android is asked first and the opt-in is kept
++  /// only when it is granted, so the switch never claims a popup that cannot
++  /// appear.
+   Future<void> _setOverlayEnabled(bool value) async {
+-    await GoalReminderBridge.setOverlay(value);
+-    if (value && !_overlayAllowed) {
+-      try {
+-        await GoalReminderBridge.openSettings('overlay');
+-      } catch (_) {}
++    try {
++      final status = await _optIn.toggle(value);
++      if (!mounted) return;
++      setState(() {
++        _overlayEnabled = status.enabled;
++        _overlayAllowed = status.allowed;
++      });
++    } catch (_) {
++      // Leave the switch where it was if the platform call fails.
+     }
+-    // Show the stored native value, not the tap: the reminder timing page
+-    // reads the same store, so both screens stay in sync.
+-    await _refreshOverlayStatus();
++  }
++
++  /// Back from an Android screen: finish a popup tap, then re-read the
++  /// notification permission.
++  Future<void> _onResumed() async {
++    try {
++      final status = await _optIn.resume();
++      if (mounted) {
++        setState(() {
++          _overlayEnabled = status.enabled;
++          _overlayAllowed = status.allowed;
++        });
++      }
++    } catch (_) {}
++    await _refreshNotificationPermission();
+   }
+ 
+   Future<void> _setNotificationsEnabled(bool value) async {
+-    setState(() {
+-      _notificationsEnabled = value;
+-    });
+     final prefs = await SharedPreferences.getInstance();
+-    await prefs.setBool(_notificationsKey, value);
+-    await notificationService.applyEnabled(value);
++    if (!value) {
++      setState(() => _notificationsEnabled = false);
++      await prefs.setBool(_notificationsKey, false);
++      await notificationService.applyEnabled(false);
++      await _refreshNotificationPermission();
++      return;
++    }
++    // The stored preference is the user's intent and stays on, but the switch
++    // only turns on once Android has granted notifications.
++    await prefs.setBool(_notificationsKey, true);
++    if (mounted) setState(() => _notificationsEnabled = true);
++    await notificationService.applyEnabled(true);
++    await _refreshNotificationPermission();
+   }
+ 
+   /// Toggles budget-aware priority scheduling and replans right away so
+@@ -376,6 +418,9 @@ class _SettingsListState extends State<SettingsList>
+ 
+   @override
+   Widget build(BuildContext context) {
++    // The reminder row follows the switch: on only when the stored
++    // preference and the Android permission are both there.
++    final reminderOn = _notificationsEnabled && _notificationsAllowed;
+     return SingleChildScrollView(
+       child: Container(
+         decoration: BoxDecoration(
+@@ -395,7 +440,7 @@ class _SettingsListState extends State<SettingsList>
+               icon: Icons.notifications_outlined,
+               title: context.l10n.notifications,
+               trailing: _switch(
+-                _notificationsEnabled,
++                reminderOn,
+                 _loaded ? _setNotificationsEnabled : null,
+               ),
+             ),
+@@ -447,13 +492,11 @@ class _SettingsListState extends State<SettingsList>
+               title: context.l10n.dailyReminderTime,
+               trailing: TextButton(
+                 key: const ValueKey('reminder-window'),
+-                onPressed: _loaded && _notificationsEnabled
+-                    ? _pickReminderTime
+-                    : null,
++                onPressed: _loaded && reminderOn ? _pickReminderTime : null,
+                 child: Text(
+                   _reminderTime.format(context),
+                   style: Styles.textStyle14(context).copyWith(
+-                    color: _notificationsEnabled
++                    color: reminderOn
+                         ? (Theme.of(context).colorScheme.brightness ==
+                                   Brightness.light
+                               ? const Color(0xFF006B64)
+@@ -471,7 +514,10 @@ class _SettingsListState extends State<SettingsList>
+                 'نافذة تذكير فوق التطبيقات',
+                 'Popup over other apps',
+               ),
+-              trailing: _switch(_overlayEnabled, _setOverlayEnabled),
++              trailing: _switch(
++                _overlayEnabled && _overlayAllowed,
++                _loaded ? _setOverlayEnabled : null,
++              ),
+             ),
+             SettingsDivider(),
+             SettingsListItem(
+diff --git a/pubspec.yaml b/pubspec.yaml
+index 51041d9..f6b5ee2 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+ # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+ # In Windows, build-name is used as the major, minor, and patch parts
+ # of the product and file versions while build-number is used as the build suffix.
+-version: 1.0.20+37
++version: 1.0.21+38
+ 
+ environment:
+   # Minimum is Dart 3.10 / Flutter 3.38 (timezone 0.11.2 requires it). Built
+diff --git a/test/notification_service_test.dart b/test/notification_service_test.dart
+index fe2aaad..462882f 100644
+--- a/test/notification_service_test.dart
++++ b/test/notification_service_test.dart
+@@ -146,6 +146,36 @@ void main() {
+ 
+     expect(gateway.scheduleCalls, 1);
+   });
++
++  test('permissionGranted uses the injected check and never prompts', () async {
++    SharedPreferences.setMockInitialValues({});
++    final gateway = FakeReminderGateway();
++    var checks = 0;
++    final service = NotificationService(
++      gateway,
++      permissionCheck: () async {
++        checks++;
++        return false;
++      },
++    );
++
++    expect(await service.permissionGranted(), isFalse);
++    expect(checks, 1);
++    expect(gateway.permissionRequests, 0);
++  });
++
++  test('applyEnabled reports whether the reminder really scheduled', () async {
++    SharedPreferences.setMockInitialValues({});
++    final gateway = FakeReminderGateway()..granted = false;
++    final service = NotificationService(gateway);
++
++    expect(await service.applyEnabled(true), isFalse);
++    expect(service.status.value, ReminderStatus.permissionDenied);
++
++    gateway.granted = true;
++    expect(await service.applyEnabled(true), isTrue);
++    expect(service.status.value, ReminderStatus.scheduled);
++  });
+ }
+ 
+ class UnsupportedReminderGateway extends FakeReminderGateway {
+diff --git a/test/overlay_opt_in_test.dart b/test/overlay_opt_in_test.dart
+new file mode 100644
+index 0000000..966c2c3
+--- /dev/null
++++ b/test/overlay_opt_in_test.dart
+@@ -0,0 +1,67 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trajectory/core/notifications/overlay_opt_in.dart';
++
++void main() {
++  late bool allowed;
++  late bool stored;
++  late int opens;
++  late OverlayOptIn optIn;
++
++  setUp(() {
++    allowed = false;
++    stored = false;
++    opens = 0;
++    optIn = OverlayOptIn(
++      read: () async => (allowed: allowed, enabled: stored),
++      write: (value) async => stored = value,
++      openSettings: () async => opens++,
++    );
++  });
++
++  test('the switch needs both the opt-in and the permission', () {
++    expect(OverlayOptIn.showsOn((allowed: false, enabled: true)), isFalse);
++    expect(OverlayOptIn.showsOn((allowed: true, enabled: true)), isTrue);
++    expect(OverlayOptIn.showsOn((allowed: true, enabled: false)), isFalse);
++  });
++
++  test('turning it on without the permission opens Android and keeps it off', () async {
++    final status = await optIn.toggle(true);
++    expect(opens, 1);
++    expect(stored, isFalse);
++    expect(OverlayOptIn.showsOn(status), isFalse);
++  });
++
++  test('granting on the Android screen completes the tap', () async {
++    await optIn.toggle(true);
++    allowed = true;
++    final status = await optIn.resume();
++    expect(stored, isTrue);
++    expect(OverlayOptIn.showsOn(status), isTrue);
++  });
++
++  test('refusing on the Android screen leaves the opt-in off', () async {
++    await optIn.toggle(true);
++    final status = await optIn.resume();
++    expect(stored, isFalse);
++    expect(OverlayOptIn.showsOn(status), isFalse);
++  });
++
++  test('turning it on with the permission already granted stores it at once', () async {
++    allowed = true;
++    final status = await optIn.toggle(true);
++    expect(opens, 0);
++    expect(stored, isTrue);
++    expect(OverlayOptIn.showsOn(status), isTrue);
++  });
++
++  test('turning it off clears the opt-in and any pending tap', () async {
++    allowed = true;
++    stored = true;
++    final status = await optIn.toggle(false);
++    expect(stored, isFalse);
++    expect(OverlayOptIn.showsOn(status), isFalse);
++    final after = await optIn.resume();
++    expect(stored, isFalse);
++    expect(OverlayOptIn.showsOn(after), isFalse);
++  });
++}
+diff --git a/test/reminder_help_overlay_switch_test.dart b/test/reminder_help_overlay_switch_test.dart
+new file mode 100644
+index 0000000..547563c
+--- /dev/null
++++ b/test/reminder_help_overlay_switch_test.dart
+@@ -0,0 +1,75 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/core/notifications/overlay_opt_in.dart';
++import 'package:trajectory/features/Settings/presentation/views/widgets/release_help.dart';
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  Future<({List<bool> writes, void Function() grant})> pumpHelp(
++    WidgetTester tester, {
++    required bool allowed,
++  }) async {
++    SharedPreferences.setMockInitialValues({'notificationsEnabled': true});
++    var permission = allowed;
++    var stored = false;
++    final writes = <bool>[];
++    final optIn = OverlayOptIn(
++      read: () async => (allowed: permission, enabled: stored),
++      write: (value) async {
++        stored = value;
++        writes.add(value);
++      },
++      openSettings: () async {},
++    );
++    await tester.pumpWidget(
++      MaterialApp(home: ReminderHelpView(overlayOptIn: optIn)),
++    );
++    await tester.pumpAndSettle();
++    return (writes: writes, grant: () => permission = true);
++  }
++
++  SwitchListTile tile(WidgetTester tester) =>
++      tester.widget<SwitchListTile>(find.byType(SwitchListTile));
++
++  testWidgets('popup switch stays off when Android has not allowed it', (
++    tester,
++  ) async {
++    final setup = await pumpHelp(tester, allowed: false);
++    expect(tile(tester).value, isFalse);
++
++    await tester.tap(find.byType(SwitchListTile));
++    await tester.pumpAndSettle();
++
++    expect(tile(tester).value, isFalse);
++    expect(setup.writes, isNot(contains(true)));
++  });
++
++  testWidgets('popup switch turns on when the permission is granted', (
++    tester,
++  ) async {
++    final setup = await pumpHelp(tester, allowed: true);
++
++    await tester.tap(find.byType(SwitchListTile));
++    await tester.pumpAndSettle();
++
++    expect(tile(tester).value, isTrue);
++    expect(setup.writes, contains(true));
++  });
++
++  testWidgets('granting on the Android screen finishes the tap', (
++    tester,
++  ) async {
++    final setup = await pumpHelp(tester, allowed: false);
++    await tester.tap(find.byType(SwitchListTile));
++    await tester.pumpAndSettle();
++    expect(tile(tester).value, isFalse);
++
++    setup.grant();
++    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
++    await tester.pumpAndSettle();
++
++    expect(tile(tester).value, isTrue);
++  });
++}
+diff --git a/test/settings_permission_switches_test.dart b/test/settings_permission_switches_test.dart
+new file mode 100644
+index 0000000..e61aff2
+--- /dev/null
++++ b/test/settings_permission_switches_test.dart
+@@ -0,0 +1,166 @@
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_bloc/flutter_bloc.dart';
++import 'package:trajectory/core/locale/locale_cubit.dart';
++import 'package:trajectory/core/notifications/notification_service.dart';
++import 'package:trajectory/core/notifications/overlay_opt_in.dart';
++import 'package:trajectory/core/notifications/reminder_gateway.dart';
++import 'package:trajectory/core/theme/theme_cubit.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:trajectory/features/DailyActions/presentation/bloc/daily_action_cubit.dart';
++import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list.dart';
++import 'package:trajectory/features/Settings/presentation/views/widgets/settings_list_item.dart';
++
++class _FakeReminderGateway implements ReminderGateway {
++  _FakeReminderGateway({this.granted = true});
++  bool granted;
++
++  @override
++  Future<void> initialize() async {}
++
++  @override
++  Future<bool> requestPermissions() async => granted;
++
++  @override
++  Future<void> scheduleDailyReminder({
++    required int id,
++    required int hour,
++    required int minute,
++    required String title,
++    required String body,
++  }) async {}
++
++  @override
++  Future<void> cancelAll() async {}
++}
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++
++  Finder notificationsSwitch() => find.descendant(
++    of: find.widgetWithIcon(SettingsListItem, Icons.notifications_outlined),
++    matching: find.byType(Switch),
++  );
++  Finder overlaySwitch() => find.descendant(
++    of: find.widgetWithIcon(
++      SettingsListItem,
++      Icons.picture_in_picture_alt_outlined,
++    ),
++    matching: find.byType(Switch),
++  );
++
++  // Database work only completes on the real event loop, never inside the
++  // widget test's fake zone.
++  Future<void> pumpSettings(
++    WidgetTester tester, {
++    OverlayOptIn? overlayOptIn,
++  }) async {
++    await tester.runAsync(() async {
++      await tester.pumpWidget(
++        MultiBlocProvider(
++          providers: [
++            BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
++            BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
++            BlocProvider<DailyActionCubit>(create: (_) => DailyActionCubit()),
++          ],
++          child: MaterialApp(
++            home: Scaffold(body: SettingsList(overlayOptIn: overlayOptIn)),
++          ),
++        ),
++      );
++      await Future<void>.delayed(const Duration(milliseconds: 300));
++    });
++    await tester.pumpAndSettle();
++  }
++
++  testWidgets('notifications switch shows off while Android refuses', (
++    tester,
++  ) async {
++    SharedPreferences.setMockInitialValues({});
++    notificationService = NotificationService(
++      _FakeReminderGateway(granted: false),
++      permissionCheck: () async => false,
++    );
++    await pumpSettings(tester);
++
++    expect(tester.widget<Switch>(notificationsSwitch()).value, isFalse);
++    // The reminder itself stays on, so it starts as soon as Android allows it.
++    final prefs = await SharedPreferences.getInstance();
++    expect(prefs.getBool('notificationsEnabled'), isNot(false));
++    // No added notice line: the screen stays exactly as it was.
++    expect(
++      find.textContaining('Android has not allowed notifications'),
++      findsNothing,
++    );
++
++    await tester.tap(notificationsSwitch());
++    await tester.pumpAndSettle();
++
++    expect(tester.widget<Switch>(notificationsSwitch()).value, isFalse);
++  });
++
++  testWidgets('granting notifications later turns the reminder switch on', (
++    tester,
++  ) async {
++    SharedPreferences.setMockInitialValues({});
++    var allowed = false;
++    notificationService = NotificationService(
++      _FakeReminderGateway(),
++      permissionCheck: () async => allowed,
++    );
++    await pumpSettings(tester);
++    expect(tester.widget<Switch>(notificationsSwitch()).value, isFalse);
++
++    allowed = true;
++    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
++    await tester.pumpAndSettle();
++
++    expect(tester.widget<Switch>(notificationsSwitch()).value, isTrue);
++  });
++
++  testWidgets('popup switch stays off until Android allows the overlay', (
++    tester,
++  ) async {
++    SharedPreferences.setMockInitialValues({});
++    final writes = <bool>[];
++    final optIn = OverlayOptIn(
++      read: () async => (allowed: false, enabled: false),
++      write: (value) async => writes.add(value),
++      openSettings: () async {},
++    );
++    await pumpSettings(tester, overlayOptIn: optIn);
++    expect(tester.widget<Switch>(overlaySwitch()).value, isFalse);
++
++    await tester.tap(overlaySwitch());
++    await tester.pumpAndSettle();
++
++    expect(tester.widget<Switch>(overlaySwitch()).value, isFalse);
++    expect(writes, isNot(contains(true)));
++  });
++
++  testWidgets('popup switch turns on once the overlay permission is granted', (
++    tester,
++  ) async {
++    SharedPreferences.setMockInitialValues({});
++    var allowed = false;
++    var stored = false;
++    final optIn = OverlayOptIn(
++      read: () async => (allowed: allowed, enabled: stored),
++      write: (value) async => stored = value,
++      openSettings: () async {},
++    );
++    await pumpSettings(tester, overlayOptIn: optIn);
++    expect(tester.widget<Switch>(overlaySwitch()).value, isFalse);
++
++    await tester.tap(overlaySwitch());
++    await tester.pumpAndSettle();
++    expect(stored, isFalse);
++
++    allowed = true;
++    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
++    await tester.pumpAndSettle();
++
++    expect(stored, isTrue);
++    expect(tester.widget<Switch>(overlaySwitch()).value, isTrue);
++  });
++}

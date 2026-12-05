@@ -5,21 +5,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Android checks the database afresh at every alert slot, even without Flutter.
 class GoalReminderBridge {
   static const channel = MethodChannel('trajectory/goal_reminders');
+
+  static ({bool allowed, bool enabled}) _status(Map<String, dynamic>? value) =>
+      (allowed: value?['allowed'] == true, enabled: value?['enabled'] == true);
+
   static Future<({bool allowed, bool enabled})> overlayStatus() async {
     if (!Platform.isAndroid) return (allowed: false, enabled: false);
     final value = await channel.invokeMapMethod<String, dynamic>(
       'overlayStatus',
     );
-    return (
-      allowed: value?['allowed'] == true,
-      enabled: value?['enabled'] == true,
-    );
+    return _status(value);
   }
 
-  static Future<void> setOverlay(bool enabled) async {
-    if (Platform.isAndroid) {
-      await channel.invokeMethod('setOverlay', {'enabled': enabled});
-    }
+  /// Stores the popup opt-in. Android keeps it only while it actually allows
+  /// the overlay, and returns the state it now holds.
+  static Future<({bool allowed, bool enabled})> setOverlay(bool enabled) async {
+    if (!Platform.isAndroid) return (allowed: false, enabled: false);
+    final value = await channel.invokeMapMethod<String, dynamic>(
+      'setOverlay',
+      {'enabled': enabled},
+    );
+    return _status(value);
   }
 
   static Future<bool?> exactAllowed() async {
